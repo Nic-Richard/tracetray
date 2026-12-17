@@ -30,6 +30,11 @@ jobs:
       - run: npm ci
       - name: Dashboard types and build
         run: npm run build:web
+      - name: Minified tracker privacy tests
+        run: npm run build:tracker -- "$RUNNER_TEMP/tracker.js" && node --test server/tests/tracker.browser.test.js
+        env:
+          TRACKER_TEST_BROWSER: /usr/bin/google-chrome
+          TRACKER_TEST_FILE: ${{ runner.temp }}/tracker.js
       - name: Demo mode stays out of production
         run: node --test dev/demo/demo.test.cjs
         env:

@@ -6,11 +6,14 @@ WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY web/package.json web/
 COPY packages/shared/package.json packages/shared/
-RUN npm ci --workspace=web --workspace=@tracetray/shared --no-audit --no-fund
+RUN npm ci --workspace=web --workspace=@tracetray/shared --include-workspace-root --no-audit --no-fund
 COPY web web
 COPY packages/shared packages/shared
 COPY server/public server/public
 RUN npm run build:web
+COPY client client
+COPY scripts/build-tracker.js scripts/
+RUN npm run build:tracker -- /repo/build/client/tracker.js
 
 FROM node:20-bookworm-slim
 
@@ -35,7 +38,7 @@ COPY server/public server/public
 COPY --from=web /repo/server/public/app server/public/app
 COPY analysis analysis
 COPY ml ml
-COPY client client
+COPY --from=web /repo/build/client client
 RUN mkdir -p data/features data/output shots && chown -R node:node data shots
 
 ENV NODE_ENV=production \

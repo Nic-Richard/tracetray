@@ -7,6 +7,7 @@ const path = require("node:path");
 const { cleanEvents, cleanUrl } = require("../src/lib/privacy");
 
 const executablePath = process.env.TRACKER_TEST_BROWSER;
+const trackerFile = process.env.TRACKER_TEST_FILE || path.join(__dirname, "..", "..", "client", "tracker.js");
 const secret = id => `FAKESECRET${id}`;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -85,7 +86,7 @@ for (const phone of [false, true]) {
             }
             if (req.url === "/tracker.js") {
                 res.setHeader("Content-Type", "application/javascript");
-                return res.end(fs.readFileSync(path.join(__dirname, "..", "..", "client", "tracker.js")));
+                return res.end(fs.readFileSync(trackerFile));
             }
             res.setHeader("Content-Type", "text/html; charset=utf-8");
             res.end(`<!doctype html><style>div,p,label,[contenteditable]{min-width:90px;min-height:24px}span[contenteditable]{display:inline-block}</style>${BUTTONS}${FIELDS.join("\n")}${SHOWN.join("\n")}
@@ -149,7 +150,7 @@ test("a retried batch doesn't send the page's query as its referrer", { skip: !e
             referrers.push(req.headers.referer || "");
             return res.end();
         }
-        if (req.url === "/tracker.js") return res.end(fs.readFileSync(path.join(__dirname, "..", "..", "client", "tracker.js")));
+        if (req.url === "/tracker.js") return res.end(fs.readFileSync(trackerFile));
         res.setHeader("Content-Type", "text/html");
         res.end(`<meta name="referrer" content="unsafe-url"><script>window.TraceTray = { endpoint: location.origin + "/collect", key: "tt_test" };
 const send = window.fetch; window.fetch = (url, options) => (options.keepalive ? Promise.reject(new TypeError("refused")) : send(url, options));</script><script src="/tracker.js"></script>`);

@@ -99,6 +99,7 @@ tracetray/
 ├── ml/
 │   └── analyze.py
 ├── scripts/
+│   ├── build-tracker.js
 │   └── deploy.sh
 └── server/
     ├── public/
@@ -252,6 +253,10 @@ https://tracetray.com/terms.html
 ## Deployment
 
 The deployment script uploads the project, installs server dependencies, updates Nginx, and restarts the PM2 process.
+
+`client/tracker.js` is the readable source and is what local development serves. Deploys and the production
+Docker image minify it with `npm run build:tracker` and ship that copy at the same address, so it's never
+committed and sites don't change their snippet.
 
 From the project root:
 

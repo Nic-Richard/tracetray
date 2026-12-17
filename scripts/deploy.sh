@@ -27,12 +27,18 @@ done
 node --check "$ROOT_DIR/server/server.js"
 
 echo "Building the React dashboard..."
-(cd "$ROOT_DIR" && npm ci --workspace=web --workspace=@tracetray/shared --silent && npm run build:web)
+(cd "$ROOT_DIR" && npm ci --workspace=web --workspace=@tracetray/shared --include-workspace-root --silent && npm run build:web)
 if [[ ! -f "$ROOT_DIR/server/public/app/index.html" ]]; then
   echo "The React dashboard build is missing."
   exit 1
 fi
 node --check "$ROOT_DIR/analysis/extractFeatures.js"
+
+echo "Building the tracker..."
+BUILD_DIR="$(mktemp -d)"
+trap 'rm -rf "$BUILD_DIR"' EXIT
+(cd "$ROOT_DIR" && npm run build:tracker -- "$BUILD_DIR/client/tracker.js")
+node --check "$BUILD_DIR/client/tracker.js"
 
 if command -v python >/dev/null 2>&1; then
   PYTHON_CMD=(python)
@@ -59,7 +65,8 @@ tar -C "$ROOT_DIR" \
   --exclude='*.pyc' \
   --exclude='data/features/*.json' \
   --exclude='data/output/*' \
-  -czf - client server analysis ml data ecosystem.config.js \
+  -czf - server analysis ml data ecosystem.config.js \
+  -C "$BUILD_DIR" client \
   | ssh "$SERVER" "tar -xzf - -C '$RELEASE'"
 
 scp "$ROOT_DIR/.env" "$SERVER:$RELEASE/.env"

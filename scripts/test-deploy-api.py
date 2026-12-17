@@ -216,6 +216,8 @@ exec /bin/mv "$@"
         self.assertIn(" analysis ml ", archive)
         self.assertNotIn(" .env", archive)
         self.assertNotIn(" data", archive)
+        self.assertNotIn(" client ", archive)
+        self.assertIn('tar -rf "$archive" -C "$RUNNER_TEMP/tracker" client', workflow)
 
 
 if __name__ == "__main__":
