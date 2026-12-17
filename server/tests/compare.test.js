@@ -147,6 +147,7 @@ function routes({ owned = true, saved = analysis(), selectedGoal = goal, locked 
             AnalysisResult: { findOne: query => { queries.push(query); return { lean: async () => saved }; } } },
         "../lib/siteAccount": { resolveSiteKey: () => "tt" }, "../lib/compare": { compareAroundChange: async (...args) => { observed.compared = args; return { ready: false }; } },
         "../lib/goalHits": { mainGoalFor: async () => goal }, "../lib/changeFinding": { findingSnapshot, goalSnapshot, goalForChange },
+        "../lib/privacy": require("../src/lib/privacy"), "../lib/planView": { viewFor: async () => ({ sinceDay: null, hidden: [] }) },
         "../lib/limits": { isPageLocked: async () => locked }, "../lib/plans": { planLimits: () => plan ? {} : null }, "../lib/logger": { error: () => {} }
     });
     async function request(method, route, { body = {}, query = {} } = {}) {

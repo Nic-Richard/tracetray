@@ -64,7 +64,8 @@ export default function GroupMap({ shifts, map, hues, device, arrows = false, ch
     }
     const began = performance.now();
     const tick = (now: number) => {
-      const value = Math.min(last, start + (now - began) / STEP_MS);
+      // A frame's time can be earlier than the moment playback began.
+      const value = Math.min(last, start + Math.max(0, now - began) / STEP_MS);
       setT(value);
       if (value >= last) setPlaying(false);
       else raf.current = requestAnimationFrame(tick);

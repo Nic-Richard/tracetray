@@ -53,14 +53,20 @@ export default function Ask() {
     }
   }
 
-  const queued = params.get("q");
-  const handled = useRef<string | null>(null);
+  // Sending spends money, so a question from the address is only filled in.
+  const prefill = params.get("q");
   useEffect(() => {
-    if (!queued || handled.current === queued) return;
-    handled.current = queued;
+    if (!prefill) return;
+    setInput(prefill.slice(0, 500));
     setParams(prev => { const next = new URLSearchParams(prev); next.delete("q"); return next; }, { replace: true });
-    ask(queued);
-  }, [queued]);
+    inputRef.current?.focus();
+  }, [prefill, setParams]);
+  useEffect(() => {
+    const field = inputRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  }, [input]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -95,7 +101,7 @@ export default function Ask() {
       </div>
       <form className="ask-form" onSubmit={submit}>
         <textarea ref={inputRef} rows={1} maxLength={500} value={input} placeholder="Ask a question about this website" aria-label="Your question"
-          onChange={event => { setInput(event.target.value); event.target.style.height = "auto"; event.target.style.height = `${event.target.scrollHeight}px`; }}
+          onChange={event => setInput(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); ask(input); } }} />
         <button type="submit" className="btn primary" disabled={busy || !input.trim()}>Ask</button>
       </form>

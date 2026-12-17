@@ -16,7 +16,7 @@ export default function TrafficPanel({ timeseries }: { timeseries: Timeseries })
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>Visits by day</h2>
+        <h2>Visits by day (UTC)</h2>
         <div className="end legend">
           <span><i style={{ background: desktop }} />Desktop</span>
           <span><i style={{ background: mobile }} />Mobile</span>

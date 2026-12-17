@@ -48,10 +48,10 @@ export default function ClicksTab({ clicks, page }: { clicks: ClickCount[]; page
       <section className="panel">
         <div className="panel-head">
           <h2>Most clicked</h2>
-          <div className="end"><span className="ask-note">Desktop, newest 2,000 visits</span></div>
+          <div className="end"><span className="ask-note">Clicks and taps, newest 2,000 visits</span></div>
         </div>
         {clicks.length === 0 ? (
-          <p className="empty">No clicks recorded on this page yet. Clicks on elements without visible text aren't listed.</p>
+          <p className="empty">No clicks recorded on this page yet. Only links and buttons with a label are listed.</p>
         ) : (
           <ol className="click-list with-goal" style={{ "--fill": "var(--d3)" } as React.CSSProperties}>
             {clicks.map(click => {
@@ -59,7 +59,7 @@ export default function ClicksTab({ clicks, page }: { clicks: ClickCount[]; page
               const goal = goals.data ? existingGoal(goals.data.goals, click) : null;
               return (
                 <li key={key}>
-                  <span className="click-text"><b title={click.text}>{click.text}</b><small>{TAGS[click.tag?.toLowerCase()] || click.tag}{click.href ? ` to ${click.href}` : ""}</small></span>
+                  <span className="click-text"><b title={click.text}>{click.text}</b><small>{TAGS[click.tag?.toLowerCase()] || click.tag}{click.href ? ` to ${click.href}` : click.destinations ? ` to ${click.destinations} places` : ""}</small></span>
                   <span className="meter"><i style={{ width: `${(click.count / max) * 100}%` }} /></span>
                   <b className="num">{click.count.toLocaleString()}</b>
                   {goal ? <span className="goal-tag">Goal</span>
@@ -69,6 +69,7 @@ export default function ClicksTab({ clicks, page }: { clicks: ClickCount[]; page
             })}
           </ol>
         )}
+        {goals.error && <p className="form-error click-error" role="alert">Your goals didn't load, so buttons can't be made into one: {goals.error}. <button type="button" className="link-button" onClick={goals.reload}>Try again</button></p>}
         {error && <p className="form-error click-error">{error}</p>}
         {clicks.length > 0 && (
           <div className="panel-foot">

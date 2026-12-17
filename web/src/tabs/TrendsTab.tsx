@@ -11,7 +11,7 @@ export default function TrendsTab({ page }: { page: string }) {
   const { siteKey } = useSite();
   const trends = useLoad(() => api.uxTrends(siteKey, page, 8), [api, siteKey, page]);
   if (trends.error) return <div className="content"><p className="page-status error" style={{ padding: 0 }}>{trends.error}</p></div>;
-  if (!trends.data) return <p className="loading">Loading?</p>;
+  if (!trends.data) return <p className="loading">Loading…</p>;
   return <div className="content">
     <GoalTrend page={page} />
     <GroupShifts page={page} />

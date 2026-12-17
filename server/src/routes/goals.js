@@ -3,10 +3,12 @@ const router = express.Router();
 const { getAuth } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
 const { Account, PageDay, PageShot, Session } = require("../db/models");
+const { storedTarget } = require("../lib/privacy");
 const { resolveSiteKey } = require("../lib/siteAccount");
 const { limitsFor, hasFeature } = require("../lib/limits");
 const { parseGoal, matchChanged, appliesTo, isGoalPage } = require("../lib/goals");
 const { queueBackfill, removeGoalMarks, goalRate, goalWeeks, mainGoalFor, milestoneCrossed, nextMilestone } = require("../lib/goalHits");
+const { viewFor, within, daysShown } = require("../lib/planView");
 const logger = require("../lib/logger");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -154,8 +156,9 @@ router.get("/api/forms", requireAuth(), async (req, res) => {
     try {
         const found = await loadSite(req, res);
         if (!found) return;
+        const view = await viewFor(found.account, found.site.key);
         const forms = await Session.aggregate([
-            { $match: { site_key: found.site.key, start_time: { $gte: Date.now() - 30 * DAY_MS }, "events.type": "form_submit" } },
+            { $match: within({ site_key: found.site.key, start_time: { $gte: Date.now() - 30 * DAY_MS }, "events.type": "form_submit" }, view) },
             { $unwind: "$events" },
             { $match: { "events.type": "form_submit" } },
             { $group: { _id: { id: "$events.form.id", name: "$events.form.name", action: "$events.form.action" }, sent: { $sum: 1 }, page: { $first: "$page" } } },
@@ -174,16 +177,26 @@ router.get("/api/clicks", requireAuth(), async (req, res) => {
     try {
         const found = await loadSite(req, res);
         if (!found) return;
+        const view = await viewFor(found.account, found.site.key);
         const clicks = await Session.aggregate([
-            { $match: { site_key: found.site.key, start_time: { $gte: Date.now() - 30 * DAY_MS }, "events.target": { $type: "object" } } },
+            { $match: within({ site_key: found.site.key, start_time: { $gte: Date.now() - 30 * DAY_MS }, "events.target": { $type: "object" } }, view) },
             { $unwind: "$events" },
             { $match: { "events.type": { $in: ["click", "tap"] }, "events.target": { $type: "object" } } },
-            { $group: { _id: { tag: "$events.target.tag", id: "$events.target.id", text: "$events.target.text", href: "$events.target.href" }, clicked: { $sum: 1 }, page: { $first: "$page" } } },
+            { $group: { _id: { tag: "$events.target.tag", id: "$events.target.id", text: "$events.target.text", href: "$events.target.href", before_fix: { $ne: [{ $type: "$events.classes" }, "missing"] } }, clicked: { $sum: 1 }, page: { $first: "$page" } } },
             { $match: { $or: [{ "_id.id": { $nin: [null, ""] } }, { "_id.text": { $nin: [null, ""] } }, { "_id.href": { $nin: [null, ""] } }] } },
             { $sort: { clicked: -1 } },
-            { $limit: 40 }
+            { $limit: 200 }
         ]);
-        res.json(clicks.map(c => ({ tag: c._id.tag || null, id: c._id.id || null, text: c._id.text || null, href: c._id.href || null, clicked: c.clicked, page: c.page })));
+        const shown = new Map();
+        for (const { _id, clicked, page } of clicks) {
+            const { before_fix: beforeFix, ...target } = _id;
+            const safe = storedTarget(beforeFix ? { target, classes: null } : { target });
+            if (!safe || (!safe.id && !safe.text && !safe.href)) continue;
+            const key = JSON.stringify([safe.tag, safe.id, safe.text, safe.href]);
+            if (shown.has(key)) shown.get(key).clicked += clicked;
+            else shown.set(key, { ...safe, clicked, page });
+        }
+        res.json([...shown.values()].sort((a, b) => b.clicked - a.clicked).slice(0, 40));
     } catch (err) {
         logger.error("clicks error:", err);
         res.status(500).json({ error: "couldn't load your buttons and links" });
@@ -216,7 +229,7 @@ router.get("/api/goal-rates", requireAuth(), async (req, res) => {
         if (!found) return;
         const page = String(req.query.page || "");
         if (!page) return res.status(400).json({ error: "pick a page first" });
-        const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+        const days = daysShown([7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30, await viewFor(found.account, found.site.key));
         const session = { page };
         const goals = (found.site.goals || []).filter(g => appliesTo(g, session) && !isGoalPage(g, session));
         const main = (found.site.main_goals || []).find(m => m.page === page)?.goal;
@@ -239,7 +252,7 @@ router.get("/api/goal-trend", requireAuth(), async (req, res) => {
         if (!page) return res.status(400).json({ error: "pick a page first" });
         const goal = await mainGoalFor(found.site.key, page);
         if (!goal) return res.json({ goal: null, weeks: [], best: null });
-        res.json({ goal: view(goal), ...await goalWeeks(found.site.key, goal, { page }) });
+        res.json({ goal: view(goal), ...await goalWeeks(found.site.key, goal, { page, sinceDay: (await viewFor(found.account, found.site.key)).sinceDay }) });
     } catch (err) {
         logger.error("goal trend error:", err);
         res.status(500).json({ error: "couldn't load the goal trend" });

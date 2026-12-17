@@ -72,19 +72,19 @@ export default function JourneysScreen() {
       >
         <SitePicker siteKey={siteKey} onSelect={key => router.setParams({ site: key })} />
         <Text style={styles.muted}>
-          How visitors move through the whole site in the last 30 days: where they arrive, where they go next, and where
+          How people move through the whole site in the last 30 days: where they arrive, where they go next, and where
           they leave.
         </Text>
         {!data.total_visitors ? (
           <View style={styles.panel}>
             <Text style={styles.heading}>No journeys yet</Text>
-            <Text style={styles.muted}>Journeys appear as visitors arrive and move between pages.</Text>
+            <Text style={styles.muted}>Journeys appear as people arrive and move between pages.</Text>
           </View>
         ) : (
           <>
             <View style={styles.panel}>
               <Text style={styles.number}>{data.total_visitors.toLocaleString()}</Text>
-              <Text style={styles.muted}>Visitors</Text>
+              <Text style={styles.muted}>Journeys</Text>
               <View style={styles.wrap}>
                 <View style={styles.stat}>
                   <Text style={[styles.number, { color: colors.groups[1] }]}>
@@ -101,13 +101,13 @@ export default function JourneysScreen() {
               </View>
             </View>
             <Ranked
-              title="Where visitors arrive"
+              title="Where journeys start"
               note="First page"
               rows={data.top_entries.map(row => ({ label: pageLabel(row.page), count: row.count }))}
               color={colors.groups[1]}
             />
             <Ranked
-              title="Where visitors leave"
+              title="Where journeys end"
               note="Last page"
               rows={data.top_exits.map(row => ({ label: pageLabel(row.page), count: row.count }))}
               color={colors.groups[3]}

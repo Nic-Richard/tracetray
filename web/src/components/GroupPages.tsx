@@ -20,6 +20,7 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
   const [limited, setLimited] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [moreError, setMoreError] = useState("");
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(query.trim()), 300);
@@ -37,9 +38,10 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
   }, [api, siteKey, page, days, sort, search]);
 
   function loadMore() {
+    setMoreError("");
     api.groupMembers(siteKey, page, { days, sort, q: search, limit: PAGE_SIZE, offset: rows.length })
       .then(result => setRows(current => [...current, ...result.rows]))
-      .catch(err => setError(err.message));
+      .catch(err => setMoreError(err.message));
   }
 
   const max = Math.max(1, ...rows.map(r => r.sessions));
@@ -73,7 +75,7 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
             <tr>
               <th>Page</th>
               <th className="right">{sortButton("sessions", "Visits")}</th>
-              <th className="right hide-sm">{sortButton("clicks", "Clicks")}</th>
+              <th className="right hide-sm">{sortButton("clicks", "Clicks and taps")}</th>
               <th className="right hide-sm">Desktop</th>
             </tr>
           </thead>
@@ -92,6 +94,7 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
           </tbody>
         </table>
       )}
+      {moreError && <p className="form-error click-error" role="alert">More pages didn't load: {moreError}</p>}
       {limited ? (
         <div className="panel-foot">
           Showing the {Math.min(rows.length, total)} busiest of {compactNumber(groupSize)} {pageLabel(page).toLowerCase()}.{" "}

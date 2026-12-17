@@ -24,6 +24,8 @@ jobs:
         run: git ls-files -z '*.js' | xargs -0 -n 1 node --check
       - run: npm run smoke --prefix server
       - run: npm test --prefix server
+        env:
+          TRACKER_TEST_BROWSER: /usr/bin/google-chrome
       - run: bash -n scripts/deploy-api-remote.sh
       - run: npm ci
       - name: Dashboard types and build

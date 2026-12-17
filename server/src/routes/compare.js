@@ -10,6 +10,8 @@ const { mainGoalFor } = require("../lib/goalHits");
 const { findingSnapshot, goalSnapshot, goalForChange } = require("../lib/changeFinding");
 const { isPageLocked } = require("../lib/limits");
 const { planLimits } = require("../lib/plans");
+const { scrubSavedAnalysis } = require("../lib/privacy");
+const { viewFor } = require("../lib/planView");
 const logger = require("../lib/logger");
 
 const MAX_CHANGES_PER_SITE = 200;
@@ -36,7 +38,7 @@ async function sourceFor(site, page, reference) {
     if (!reference || typeof reference.ran_at !== "string" || !Number.isFinite(Date.parse(reference.ran_at))
         || !["desktop", "mobile"].includes(reference.device) || typeof reference.action !== "string"
         || reference.action.length > 4000 || typeof reference.group !== "string" || reference.group.length > 500) return null;
-    const analysis = await AnalysisResult.findOne({ site_key: site.key, page, ran_at: new Date(reference.ran_at) }).lean();
+    const analysis = scrubSavedAnalysis(await AnalysisResult.findOne({ site_key: site.key, page, ran_at: new Date(reference.ran_at) }).lean());
     const finding = findingSnapshot(analysis, reference);
     return finding ? { analysis, finding } : null;
 }
@@ -133,6 +135,10 @@ router.get("/api/compare", requireAuth(), async (req, res) => {
         if (req.query.change && !change) return res.status(404).json({ error: "that change isn't there" });
         const pinned = change?.comparison_version === 2 ? goalForChange(found.site, change)
             : { goal: await mainGoalFor(found.site.key, page), goal_status: "legacy" };
+        const { sinceDay } = await viewFor(found.account, found.site.key);
+        if (sinceDay && (change?.day || req.query.day) < sinceDay) {
+            return res.status(403).json({ error: "that change is older than your plan's history", limit_reached: "history" });
+        }
         res.json({ ...await compareAroundChange(found.site.key, page, change?.day || req.query.day, Date.now(), pinned.goal, change?.finding?.device),
             goal_status: pinned.goal_status });
     } catch (err) {
@@ -146,7 +152,9 @@ router.get("/api/wins", requireAuth(), async (req, res) => {
     try {
         const found = await loadSite(req, res);
         if (!found) return;
-        const changes = [...(found.site.page_changes || [])].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 50);
+        const view = await viewFor(found.account, found.site.key);
+        const changes = (found.site.page_changes || []).filter(c => (!view.sinceDay || c.day >= view.sinceDay) && !view.hidden.includes(c.page))
+            .sort((a, b) => b.day.localeCompare(a.day)).slice(0, 50);
         const wins = [];
         for (const change of changes) {
             const goal = change.comparison_version === 2 ? goalForChange(found.site, change).goal : await mainGoalFor(found.site.key, change.page);

@@ -54,9 +54,9 @@ async function pageMembers(siteKey, page, { q = "", sort = "sessions", offset = 
     };
 }
 
-async function groupSizes(siteKey) {
+async function groupSizes(siteKey, sinceDay = null) {
     const rows = await PageDay.aggregate([
-        { $match: { site_key: siteKey } },
+        { $match: { site_key: siteKey, ...(sinceDay ? { day: { $gte: sinceDay } } : {}) } },
         { $group: { _id: { page: "$page", path: "$path" } } },
         { $group: { _id: "$_id.page", paths: { $sum: 1 } } }
     ]).allowDiskUse(true);
@@ -104,10 +104,9 @@ async function regroupSite(siteKey, rules) {
     let ops = [];
     const cursor = Session.find({ site_key: siteKey }, { page: 1, page_path: 1 }).lean().cursor();
     for await (const s of cursor) {
-        const source = s.page_path && s.page ? new URL(s.page).origin + s.page_path : s.page;
-        if (!source) continue;
+        if (!s.page) continue;
         let grouped;
-        try { grouped = groupPage(source, rules); } catch { continue; }
+        try { grouped = groupPage(s.page_path ? new URL(s.page).origin + s.page_path : s.page, rules); } catch { continue; }
         if (grouped.page === s.page && grouped.path === s.page_path) continue;
         ops.push({ updateOne: { filter: { _id: s._id }, update: { $set: { page: grouped.page, page_path: grouped.path } } } });
         if (ops.length >= BATCH) { changed += (await Session.bulkWrite(ops, { ordered: false })).modifiedCount; ops = []; }
@@ -134,8 +133,8 @@ async function regroupSite(siteKey, rules) {
             // Count click events like live collection does; trimmed sessions fall back to their summary.
             clicks:   { $sum: { $cond: [
                 { $gt: [{ $size: { $ifNull: ["$events", []] } }, 0] },
-                { $size: { $filter: { input: "$events", cond: { $eq: ["$$this.type", "click"] } } } },
-                { $ifNull: ["$summary.clicks", 0] }
+                { $size: { $filter: { input: "$events", cond: { $in: ["$$this.type", ["click", "tap"]] } } } },
+                { $add: [{ $ifNull: ["$summary.clicks", 0] }, { $ifNull: ["$summary.taps", 0] }] }
             ] } }
         } },
         { $match: { "_id.day": { $ne: null } } },

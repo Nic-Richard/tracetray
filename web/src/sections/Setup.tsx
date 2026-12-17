@@ -49,7 +49,7 @@ function Snippet() {
         <p>Paste these lines just before the closing <code>&lt;/body&gt;</code> tag on every page you want to track.</p>
         <SnippetCode origin={window.location.origin} siteKey={site.key} />
         <p>Use this key on this website only. Add another website below to get a separate key.</p>
-        <p className="muted">TraceTray records cursor movement, clicks, taps, scrolling and pauses in scrolling. It never records keystrokes or form contents.</p>
+        <p className="muted">TraceTray records cursor movement, clicks, taps, scrolling and pauses in scrolling. It keeps short labels of the links and buttons people click, and never records keystrokes or what's in form fields.</p>
       </div>
     </section>
   );
@@ -250,7 +250,7 @@ function PageGroupRules() {
           setMessage({ text: "Pages are regrouped." });
           reloadPages();
         }
-      } catch { /* try again on the next tick */ }
+      } catch { setMessage({ text: "Couldn't check on the regrouping. Trying again every few seconds.", error: true }); }
     }, 3000);
     return () => clearInterval(timer);
   }, [api, siteKey, state?.regrouping, reloadPages]);
@@ -462,6 +462,7 @@ function Emails() {
             </label>
           );
         })}
+        {prefs.error && <p className="page-status error" style={{ padding: 0 }}>Your email settings didn't load: {prefs.error}</p>}
         {error && <p className="page-status error" style={{ padding: 0 }}>{error}</p>}
       </div>
     </section>

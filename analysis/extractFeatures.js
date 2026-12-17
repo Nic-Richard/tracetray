@@ -11,12 +11,14 @@ const mobileFeatures = require("./featureModules/mobileFeatures");
 const scrollFeatures = require("./featureModules/scrollFeatures");
 const { clickMatches, formMatches } = require("../server/src/lib/goals");
 const { sourceName } = require("../server/src/lib/sources");
+const { storedTarget } = require("../server/src/lib/privacy");
+const { withNumericEnd } = require("../server/src/lib/visitTimes");
 
 const SessionSchema = new mongoose.Schema({}, { strict: false });
 const Session = mongoose.model("Session", SessionSchema, "sessions");
 
 const MAX_SESSIONS_PER_DEVICE = 20000;
-const WINDOW_DAYS = 90;
+const WINDOW_DAYS = Number(process.env.TRACETRAY_WINDOW_DAYS) || 90;
 
 const WINDOWS_S = [5, 10, 20, 40, 80, 160];
 
@@ -46,7 +48,8 @@ function clickTargets(session) {
     const seen = new Map();
     for (const e of session.events || []) {
         if ((e.type !== "click" && e.type !== "tap") || !e.target || typeof e.target !== "object") continue;
-        const target = { text: e.target.text || null, href: e.target.href || null, id: e.target.id || null };
+        const { text, href, id } = storedTarget(e);
+        const target = { text, href, id };
         if (!target.text && !target.href && !target.id) continue;
         seen.set(JSON.stringify(target), target);
     }
@@ -80,7 +83,7 @@ async function run() {
             const rows = [];
             let oldest = null;
             for await (const session of Session.find({ ...filter, ...device }).sort({ start_time: -1 }).limit(MAX_SESSIONS_PER_DEVICE).lean().cursor()) {
-                rows.push(toRow(session));
+                rows.push(toRow(withNumericEnd(session)));
                 oldest = session.start_time;
             }
             return { rows, oldest };

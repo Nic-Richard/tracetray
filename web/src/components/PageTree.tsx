@@ -63,17 +63,18 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [members, setMembers] = useState<Record<string, GroupMember[]>>({});
+  const [membersFailed, setMembersFailed] = useState<string | null>(null);
 
-  useEffect(() => { setMembers({}); setQuery(""); }, [siteKey]);
+  useEffect(() => { setMembers({}); setMembersFailed(null); setQuery(""); }, [siteKey]);
 
   useEffect(() => {
-    if (!page || !isPageGroup(page) || members[page]) return;
+    if (!page || !isPageGroup(page) || members[page] || pages?.find(p => p.page === page)?.locked) return;
     let cancelled = false;
-    api.groupMembers(siteKey, page, { limit: PREVIEW })
+    api.groupMembers(siteKey, page, { limit: PREVIEW, days: 30 })
       .then(result => { if (!cancelled) setMembers(m => ({ ...m, [page]: result.rows.slice(0, PREVIEW) })); })
-      .catch(() => { if (!cancelled) setMembers(m => ({ ...m, [page]: [] })); });
+      .catch(() => { if (!cancelled) { setMembers(m => ({ ...m, [page]: [] })); setMembersFailed(page); } });
     return () => { cancelled = true; };
-  }, [api, siteKey, page, members]);
+  }, [api, siteKey, page, pages, members]);
 
   const max = useMemo(() => Math.max(1, ...(pages || []).map(p => p.sessions)), [pages]);
   const filtered = useMemo(() => {
@@ -102,6 +103,7 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
             <span className="count num">{compactNumber(member.sessions)}</span>
           </div>
         ))}
+        {item.page === page && membersFailed === page && <p className="tree-empty" role="status">This group's pages didn't load.</p>}
         {item.page === page && isPageGroup(item.page) && (item.pages_in_group || 0) > PREVIEW && (
           <button type="button" className="link-button tree-more" onClick={() => { navigate({ pathname: "/pages", search }); onPicked?.(); }}>
             All {item.pages_in_group?.toLocaleString()} {pageLabel(item.page).toLowerCase()}
@@ -120,11 +122,13 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
       </div>
       <label className="tree-find">
         <Icon name="search" size={15} />
-        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a page" aria-label="Find a page" />
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a page"
+          onKeyDown={event => { const first = [...pinned, ...groups, ...singles][0]; if (event.key === "Enter" && query.trim() && first) pick(first.page); }} aria-label="Find a page" />
       </label>
-      <div className="tree-legend" aria-hidden="true">Fewer visits <i /> More</div>
+      <div className="tree-legend" aria-hidden="true">Fewer <i /> More</div>
+      <p className="tree-period">Visits, last 30 days</p>
       <div className="tree-items">
-        {pages === null && <p className="tree-empty">Loading pages…</p>}
+        {pages === null && !pagesError && <p className="tree-empty">Loading pages…</p>}
         {pagesError && <p className="tree-empty">{pagesError}</p>}
         {pages?.length === 0 && !pagesError && <p className="tree-empty">No pages yet. Add the tracking snippet from Setup and visits will show up here.</p>}
         {pages && pages.length > 0 && filtered.length === 0 && <p className="tree-empty">No page matches “{query}”.</p>}

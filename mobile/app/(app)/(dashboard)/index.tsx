@@ -101,7 +101,7 @@ export default function Pages() {
               </View>
               <View style={styles.row}>
                 <Text style={styles.eyebrow}>Most visited first</Text>
-                <Text style={styles.muted}>Recorded visits</Text>
+                <Text style={styles.muted}>Visits, last 30 days</Text>
               </View>
             </View>
           </View>

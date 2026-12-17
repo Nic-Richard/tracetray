@@ -1,13 +1,12 @@
 // Touch and attention features for mobile sessions.
+const { visitMs } = require("../../server/src/lib/visitTimes");
 
 module.exports = function mobileFeatures(session) {
     const events = session.events || [];
     const taps = events.filter(e => e.type === "tap");
     const attentionPauses = events.filter(e => e.type === "attention_pause");
 
-    const durationMs = session.end_time
-        ? session.end_time - session.start_time
-        : 0;
+    const durationMs = visitMs(session);
     const durationS = durationMs / 1000 || 1;
 
     const pauseDurations = attentionPauses

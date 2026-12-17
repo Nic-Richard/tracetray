@@ -28,7 +28,7 @@ export function SiteProvider({ account, children }: { account: Account; children
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const [sites, setSites] = useState<Site[]>(account.sites);
-  const [pages, setPages] = useState<PageSummary[] | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; list: PageSummary[] } | null>(null);
   const [pagesError, setPagesError] = useState("");
   const [reloadCount, setReloadCount] = useState(0);
 
@@ -43,13 +43,13 @@ export function SiteProvider({ account, children }: { account: Account; children
 
   useEffect(() => {
     let cancelled = false;
-    setPages(null);
     setPagesError("");
     api.pages(siteKey)
-      .then(list => { if (!cancelled) setPages(list); })
-      .catch(err => { if (!cancelled) { setPages([]); setPagesError(err.message); } });
+      .then(list => { if (!cancelled) setLoaded({ key: siteKey, list }); })
+      .catch(err => { if (!cancelled) setPagesError(err.message); });
     return () => { cancelled = true; };
   }, [api, siteKey, reloadCount]);
+  const pages = loaded?.key === siteKey ? loaded.list : null;
 
   const requestedPage = params.get("page");
   const page = useMemo(() => {

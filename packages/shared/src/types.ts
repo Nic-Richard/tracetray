@@ -348,6 +348,7 @@ export interface ClickCount {
   /** Where a link goes: its path on the site, another site's domain, or a scheme like mailto:. */
   href?: string | null;
   id?: string | null;
+  destinations?: number;
 }
 
 export interface GoalDriver {

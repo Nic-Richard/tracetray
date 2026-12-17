@@ -6,13 +6,16 @@ const { Account, Session, AnalysisResult, PageDay } = require("../db/models");
 const { getSessionCounts, latestAnalysis, getTimeseries, getUxTrends, getPages, getJourney } = require("../lib/siteData");
 const { groupSizes } = require("../lib/pageDays");
 const { resolveSiteKey } = require("../lib/siteAccount");
-const { lockedPages, isPageLocked, limitsFor } = require("../lib/limits");
+const { lockedPages, isPageLocked } = require("../lib/limits");
+const { viewFor, within, daysShown } = require("../lib/planView");
 const { getClickSummary } = require("../lib/clickSummary");
 const { refuseDemo } = require("../lib/demo");
 const { computeAttentionProfile } = require("../lib/attentionProfile");
 const { sectionAttention } = require("../lib/sectionAttention");
 const { refreshShots, shotInfo, shotFile } = require("../lib/pageShots");
 const logger = require("../lib/logger");
+
+const PAGE_LIST_DAYS = 30;
 
 function deviceShifts(source, stories = {}) {
     if (!source?.shifts || source.structure === "none") return null;
@@ -44,10 +47,11 @@ router.get("/api/stats", requireAuth(), async (req, res) => {
         if (await isPageLocked(account, siteKey, page)) {
             return res.status(403).json({ error: "this page is past your plan's page limit for this month", limit_reached: "pages" });
         }
-        const counts = await getSessionCounts(siteKey, page);
-        const lastResult = await latestAnalysis(siteKey, page);
+        const view = await viewFor(account, siteKey);
+        const counts = await getSessionCounts(siteKey, page, view);
+        const lastResult = await latestAnalysis(siteKey, page, view);
 
-        const clickSummary = await getClickSummary(siteKey, page, 15);
+        const clickSummary = await getClickSummary(siteKey, page, 15, view);
 
         res.json({
             total_sessions:          counts.total,
@@ -76,7 +80,7 @@ router.get("/api/sessions/recent", requireAuth(), async (req, res) => {
 
         const limit    = Math.min(parseInt(req.query.limit) || 20, 100);
         const sessions = await Session.find(
-            { site_key: siteKey, end_time: { $ne: null } },
+            within({ site_key: siteKey, end_time: { $ne: null } }, await viewFor(account, siteKey)),
             { session_id:1, start_time:1, end_time:1, page:1, summary:1, device_type:1, _id:0 }
         ).sort({ start_time: -1 }).limit(limit).lean();
 
@@ -95,8 +99,9 @@ router.get("/api/sessions/timeseries", requireAuth(), async (req, res) => {
         const siteKey = resolveSiteKey(req, account);
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
-        const days = Math.min(parseInt(req.query.days) || 14, 90);
-        res.json(await getTimeseries(siteKey, { days, page: req.query.page || null }));
+        const view = await viewFor(account, siteKey);
+        const days = daysShown(Math.max(1, Math.min(parseInt(req.query.days) || 14, 90)), view);
+        res.json(await getTimeseries(siteKey, { days, page: req.query.page || null, view }));
     } catch (err) {
         logger.error("timeseries error:", err);
         res.status(500).json({ error: "failed to fetch session trend" });
@@ -112,8 +117,7 @@ router.get("/api/ux-trends", requireAuth(), async (req, res) => {
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
         const weeks = Math.max(2, Math.min(parseInt(req.query.weeks) || 8, 26));
-        const historyDays = limitsFor(account)?.historyDays;
-        const since = historyDays ? new Date(Date.now() - historyDays * 24 * 60 * 60 * 1000) : null;
+        const { since } = await viewFor(account, siteKey);
         res.json(await getUxTrends(siteKey, { page: req.query.page || "all", weeks, since }));
     } catch (err) {
         logger.error("ux-trends error:", err);
@@ -129,7 +133,8 @@ router.get("/api/pages", requireAuth(), async (req, res) => {
         const siteKey = resolveSiteKey(req, account);
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
-        const [pages, sizes, locked] = await Promise.all([getPages(siteKey), groupSizes(siteKey), lockedPages(account)]);
+        const view = await viewFor(account, siteKey);
+        const [pages, sizes, locked] = await Promise.all([getPages(siteKey, { view, days: PAGE_LIST_DAYS }), groupSizes(siteKey, view.sinceDay), lockedPages(account)]);
         res.json(pages.map(p => ({
             ...p,
             ...(sizes[p.page] ? { pages_in_group: sizes[p.page] } : {}),
@@ -151,7 +156,7 @@ router.post("/api/pages/reset", requireAuth(), async (req, res) => {
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
         const { page } = req.body;
-        if (!page) return res.status(400).json({ error: "page is required" });
+        if (typeof page !== "string" || !page) return res.status(400).json({ error: "page is required" });
 
         const result = await Session.deleteMany({ site_key: siteKey, page });
         await AnalysisResult.deleteMany({ site_key: siteKey, page });
@@ -192,8 +197,10 @@ router.get("/api/group-shifts", requireAuth(), async (req, res) => {
             return res.status(403).json({ error: "this page is past your plan's page limit for this month", limit_reached: "pages" });
         }
         // latestAnalysis rebuilds the group names on read, so the map and the cards always agree.
-        const latest = await latestAnalysis(siteKey, page);
-        if (!latest) return res.json({ ran_at: null, goal: null, changes: [], desktop: null, mobile: null });
+        const view = await viewFor(account, siteKey);
+        const latest = await latestAnalysis(siteKey, page, view);
+        // The map replays every day the analysis read, which can be more than the plan shows after a downgrade.
+        if (!latest || (view.historyDays && (latest.scope?.window_days ?? 90) > view.historyDays)) return res.json({ ran_at: null, goal: null, changes: [], desktop: null, mobile: null });
         const site = account.sites?.find(s => s.key === siteKey);
         const changes = (site?.page_changes || []).filter(c => c.page === page).map(c => ({ day: c.day, note: c.note || null }));
         res.json({
@@ -218,10 +225,11 @@ router.get("/api/attention-profile", requireAuth(), async (req, res) => {
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
         const page   = req.query.page || null;
-        const result = await computeAttentionProfile(siteKey, page);
+        const view = await viewFor(account, siteKey);
+        const result = await computeAttentionProfile(siteKey, page, view);
         if (page) refreshShots(siteKey, page).catch(err => logger.error("page shot refresh failed:", err));
 
-        res.json({ ...result, shots: page ? await shotInfo(siteKey, page) : {}, sections: await sectionAttention(siteKey, page) });
+        res.json({ ...result, shots: page ? await shotInfo(siteKey, page) : {}, sections: await sectionAttention(siteKey, page, view) });
     } catch (err) {
         logger.error("attention profile error:", err);
         res.status(500).json({ error: "failed to generate attention profile" });

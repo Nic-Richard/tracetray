@@ -16,6 +16,14 @@ fi
 archive="$(mktemp --suffix=.archive.gz)"
 trap 'rm -f "$archive"' EXIT
 
-mongodump --uri="$MONGODB_URI" --archive="$archive" --gzip --quiet
+# Without the visitor salts a backup can't be used to test an address against that day's visitor IDs. mongodump can
+# only leave a collection out when the URI names a database, and adding one would change which database it signs in to.
+exclude=()
+if [[ "$MONGODB_URI" =~ ^mongodb(\+srv)?://[^/]+/[^?]+ ]]; then
+  exclude=(--excludeCollection=visitor_salts)
+else
+  echo "Warning: MONGODB_URI names no database, so this backup includes visitor_salts. Add the database to the URI." >&2
+fi
+mongodump --uri="$MONGODB_URI" "${exclude[@]}" --archive="$archive" --gzip --quiet
 aws s3 cp "$archive" "s3://$BUCKET/tracetray/$(date -u +%Y-%m-%dT%H%MZ).archive.gz" --only-show-errors
 echo "Backed up $(du -h "$archive" | cut -f1) to s3://$BUCKET/tracetray/"

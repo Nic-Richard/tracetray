@@ -3,7 +3,7 @@ import { percent, type AnalysisResult, type AttentionProfile, type SectionAttent
 import PagePicture from "./PagePicture";
 import AnalysisScope from "./AnalysisScope";
 
-function SampleScope({ data, device }: { data: AttentionProfile; device: "desktop" | "mobile" }) {
+export function SampleScope({ data, device }: { data: AttentionProfile; device: "desktop" | "mobile" }) {
   const sample = data.samples?.[device];
   if (!sample) return <p className="note">Dates weren't saved for this sample</p>;
   const dates = sample.from && sample.to ? `${sample.from.slice(0, 10)} to ${sample.to.slice(0, 10)} (UTC)` : "dates not saved";
@@ -43,8 +43,8 @@ function phoneMean(result: AnalysisResult | null, ...features: string[]): number
   return clusters.reduce((sum, c) => sum + (features.map(f => c.feature_means[f]).find(v => typeof v === "number") ?? 0) * c.n, 0) / total;
 }
 
-export default function AttentionContent({ data, result, desktopShot, phoneShot }: {
-  data: AttentionProfile; result: AnalysisResult | null; desktopShot: string | null; phoneShot: string | null;
+export default function AttentionContent({ data, result, desktopShot, phoneShot, only }: {
+  data: AttentionProfile; result: AnalysisResult | null; desktopShot: string | null; phoneShot: string | null; only?: "desktop" | "mobile";
 }) {
   const zones = data.zone_breakdown;
   const maxZone = Math.max(zones.top, zones.middle, zones.bottom, 0.01);
@@ -52,7 +52,11 @@ export default function AttentionContent({ data, result, desktopShot, phoneShot 
   const phoneTaps = phoneMean(result, "tap_rate");
   const phonePause = phoneMean(result, "avg_attention_pause_ms");
   const phoneVisits = (result?.mobile?.clusters || []).reduce((sum, c) => sum + c.n, 0);
-  if (!data.sessions && phoneDepth === null) {
+  const showDesktop = only !== "mobile" && data.sessions > 0, showPhones = only !== "desktop" && phoneDepth !== null;
+  if (only === "mobile" && !showPhones) {
+    return <div className="content"><section className="panel"><div className="empty"><b>No phone reading yet</b><p>Phone attention comes from scrolling, taps and pauses. It shows up once the page has enough phone visits and has been analyzed.</p></div></section></div>;
+  }
+  if (!showDesktop && !showPhones) {
     return <div className="content"><section className="panel"><div className="empty"><b>No cursor data yet</b><p>Attention comes from desktop visits that move the cursor. It shows up after a few of those.</p></div></section></div>;
   }
 
@@ -65,7 +69,7 @@ export default function AttentionContent({ data, result, desktopShot, phoneShot 
 
   return (
     <div className="content">
-      {data.sessions > 0 && <>
+      {showDesktop && <>
       <SampleScope data={data} device="desktop" />
       <section className="panel">
         <div className="panel-head"><h2>{desktopParts?.sections.length ? "How far people get, and what they click" : "Where the cursor spends time"}</h2><div className="end"><span className="ask-note">{data.sessions.toLocaleString()} desktop visits</span></div></div>
@@ -103,11 +107,12 @@ export default function AttentionContent({ data, result, desktopShot, phoneShot 
         </div>
       </section>
       </>}
-      {phoneDepth !== null && (
+      {showPhones && phoneDepth !== null && (
         <section className="panel">
           <div className="panel-head"><h2>On phones</h2><div className="end"><span className="ask-note">{phoneVisits.toLocaleString()} phone visits</span></div></div>
+          <div className="panel-body scope-row"><SampleScope data={data} device="mobile" /></div>
           <div className={`panel-body phone-attention${phoneShot && data.shots?.mobile ? " pictured" : ""}`}>
-            <SampleScope data={data} device="mobile" />
+            <div className="depth-col">
             {phoneShot && data.shots?.mobile ? (
               <PagePicture src={phoneShot} info={data.shots.mobile} bands={data.phone_reading?.bands || []} color="var(--mobile)"
                 reach={data.reach?.mobile} goal={goalAt("mobile")} parts={phoneParts} label="Where phone visitors pause scrolling, shaded over a picture of the page" />
@@ -118,6 +123,7 @@ export default function AttentionContent({ data, result, desktopShot, phoneShot 
               </div>
             )}
             {phoneShot && data.shots?.mobile && <PinKey parts={phoneParts} />}
+            </div>
             {phoneParts?.sections.length ? <SectionFacts parts={phoneParts} /> : <div className="facts">
               {result && <AnalysisScope result={result} device="mobile" />}
               <p className="note">The phone measures below use the last analysis; the shaded pause map uses the separate sample above.</p>

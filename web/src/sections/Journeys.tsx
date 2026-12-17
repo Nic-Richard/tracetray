@@ -35,30 +35,30 @@ export default function Journeys() {
   if (journey.error) return <div className="content"><p className="page-status error" style={{ padding: 0 }}>{journey.error}</p></div>;
   if (!journey.data) return <p className="loading">Loading…</p>;
   const data = journey.data;
-  const visitors = data.total_visitors || 0;
+  const journeys = data.total_visitors || 0;
 
   return (
     <div className="content">
       <div className="section-head">
         <h1 className="section-title">Journeys</h1>
-        <p className="tab-intro">How visitors moved through {site.name} in the last 30 days: where they arrive, where they go next, and where they leave. Each visit's pages are linked together, so it covers the whole site.</p>
+        <p className="tab-intro">How people moved through {site.name} in the last 30 days: where they arrive, where they go next, and where they leave. A journey is the pages one person opened before a 30 minute break, so one person can make several, and one journey can hold several visits.</p>
       </div>
-      {visitors === 0 ? (
-        <section className="panel"><div className="empty"><b>No journeys yet</b><p>Journeys appear once visitors view more than one page.</p></div></section>
+      {journeys === 0 ? (
+        <section className="panel"><div className="empty"><b>No journeys yet</b><p>Journeys appear once people start visiting.</p></div></section>
       ) : (
         <>
           <div className="stat-strip">
-            <div style={{ "--accent": "var(--d1)" } as React.CSSProperties}><b className="num">{visitors.toLocaleString()}</b><span>visitors</span></div>
-            <div style={{ "--accent": "var(--d2)" } as React.CSSProperties}><b className="num">{percent(data.multi_page_visitors / visitors)}</b><span>viewed more than one page</span></div>
-            <div style={{ "--accent": "var(--d4)" } as React.CSSProperties}><b className="num">{percent(data.single_page_visitors / visitors)}</b><span>left after one page</span></div>
+            <div style={{ "--accent": "var(--d1)" } as React.CSSProperties}><b className="num">{journeys.toLocaleString()}</b><span>journeys</span></div>
+            <div style={{ "--accent": "var(--d2)" } as React.CSSProperties}><b className="num">{percent(data.multi_page_visitors / journeys)}</b><span>had more than one page</span></div>
+            <div style={{ "--accent": "var(--d4)" } as React.CSSProperties}><b className="num">{percent(data.single_page_visitors / journeys)}</b><span>ended after one page</span></div>
           </div>
           <div className="split even">
-            <Ranked color="var(--d2)" title="Where visitors arrive" note="first page" rows={data.top_entries.map(r => ({ label: pageLabel(r.page), count: r.count }))} />
-            <Ranked color="var(--d4)" title="Where visitors leave" note="last page" rows={data.top_exits.map(r => ({ label: pageLabel(r.page), count: r.count }))} />
+            <Ranked color="var(--d2)" title="Where journeys start" note="first page" rows={data.top_entries.map(r => ({ label: pageLabel(r.page), count: r.count }))} />
+            <Ranked color="var(--d4)" title="Where journeys end" note="last page" rows={data.top_exits.map(r => ({ label: pageLabel(r.page), count: r.count }))} />
           </div>
           <Ranked color="var(--d1)" title="Most common moves" note="from one page to the next" rows={data.top_transitions.map(r => ({ label: journeyLabel(r.path), count: r.count }))} />
           <Ranked color="var(--d5)" title="Most common paths" note="first three pages" rows={data.top_paths.map(r => ({ label: journeyLabel(r.path), count: r.count }))} />
-          <p><button type="button" className="ask-link" onClick={() => askAbout("Where do people leave the site, and what could keep them going?")}>Ask where visitors drop off</button></p>
+          <p><button type="button" className="ask-link" onClick={() => askAbout("Where do people leave the site, and what could keep them going?")}>Ask where people drop off</button></p>
         </>
       )}
       <ExpectedPaths />

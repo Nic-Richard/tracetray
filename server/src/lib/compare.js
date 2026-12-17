@@ -6,6 +6,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_DAYS = 14;
 const MAX_VISIT_MS = 30 * 60 * 1000;
 const MIN_GOAL_REACHED = 30;
+const MAX_ACTIONS = 1000;
 
 async function windowMeasures(siteKey, page, from, to, goalId = null, device = null) {
     const [row] = await Session.aggregate([
@@ -15,7 +16,7 @@ async function windowMeasures(siteKey, page, from, to, goalId = null, device = n
             mobile: { $cond: [{ $eq: ["$device_type", "mobile"] }, 1, 0] },
             engaged: { $cond: [ENGAGED, 1, 0] },
             duration: { $min: [{ $ifNull: ["$summary.duration_ms", 0] }, MAX_VISIT_MS] },
-            actions: { $add: [{ $ifNull: ["$summary.clicks", 0] }, { $ifNull: ["$summary.taps", 0] }] },
+            actions: { $min: [MAX_ACTIONS, { $add: [{ $ifNull: ["$summary.clicks", 0] }, { $ifNull: ["$summary.taps", 0] }] }] },
             depth: { $ifNull: ["$max_scroll_depth", { $max: { $map: { input: { $filter: { input: { $ifNull: ["$events", []] }, cond: { $eq: ["$$this.type", "scroll"] } } }, in: "$$this.scroll_depth" } } }] },
             reached: { $cond: [{ $in: [goalId, { $ifNull: ["$goal_hits", []] }] }, 1, 0] }
         } },

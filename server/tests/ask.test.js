@@ -22,7 +22,7 @@ test("tools always use the signed-in site, never one from the model", async (t) 
     const seen = [];
     t.mock.method(siteData, "getTimeseries", async (siteKey, options) => { seen.push({ siteKey, options }); return {}; });
     await runTool("tt_mine", "get_traffic_trend", { site_key: "tt_someone_else", days: 900, page: "/pricing" });
-    assert.deepEqual(seen, [{ siteKey: "tt_mine", options: { days: 90, page: "/pricing" } }]);
+    assert.deepEqual(seen, [{ siteKey: "tt_mine", options: { days: 90, page: "/pricing", view: null } }]);
 });
 
 test("a question runs the requested lookups and returns the final answer", async (t) => {

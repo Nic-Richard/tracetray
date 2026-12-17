@@ -1,6 +1,8 @@
 const { Session } = require("../db/models");
 const { RECENT_SESSION_LIMIT } = require("../config");
 const cursorDepths = require("../../../analysis/featureModules/pagePosition");
+const { withNumericEnd, screenClock } = require("./visitTimes");
+const { within } = require("./planView");
 
 // A multiple of three, so the thirds of the page fall on band boundaries.
 const BANDS = 21;
@@ -83,17 +85,17 @@ function readingBands(sessions) {
 
 // Where desktop visitors' cursors spend time on the page, each visit counting equally, and how the first five
 // seconds compare with the rest of the visit.
-async function computeAttentionProfile(siteKey, page) {
-    const sessions = await Session.find({
+async function computeAttentionProfile(siteKey, page, view = null) {
+    const sessions = await Session.find(within({
         site_key: siteKey,
         end_time: { $ne: null },
         detailed: { $ne: false },
         events_trimmed_at: { $exists: false },
         "summary.mouse_moves": { $gt: 0 },
         ...(page ? { page } : {})
-    }, { events: 1, start_time: 1, end_time: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
+    }, view), { events: 1, start_time: 1, end_time: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
 
-    const phoneSessions = await Session.find({
+    const phoneSessions = await Session.find(within({
         site_key: siteKey,
         device_type: "mobile",
         end_time: { $ne: null },
@@ -101,7 +103,7 @@ async function computeAttentionProfile(siteKey, page) {
         events_trimmed_at: { $exists: false },
         "events.0": { $exists: true },
         ...(page ? { page } : {})
-    }, { events: 1, start_time: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
+    }, view), { events: 1, start_time: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
 
     const bands = new Array(BANDS).fill(0);
     const earlyBands = new Array(BANDS).fill(0);
@@ -113,7 +115,7 @@ async function computeAttentionProfile(siteKey, page) {
         const placed = cursorDepths(session.events).filter(p => p.depth !== null);
         if (placed.length === 0) continue;
         const start = session.start_time;
-        const duration = Math.max(0, session.end_time - start);
+        const duration = Math.max(0, screenClock(session)(withNumericEnd(session).end_time));
 
         const own = new Array(BANDS).fill(0), ownEarly = new Array(BANDS).fill(0);
         for (const { event, depth } of placed) {

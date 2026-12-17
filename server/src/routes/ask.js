@@ -8,6 +8,7 @@ const { askAnalytics, ASK_MODEL } = require("../lib/askAnalytics");
 const { rateLimit } = require("../lib/rateLimit");
 const { recordAskQuestion, askCount, monthOf } = require("../lib/usage");
 const { askLimitReached, limitsFor } = require("../lib/limits");
+const { viewFor } = require("../lib/planView");
 const logger = require("../lib/logger");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,6 +50,7 @@ router.post("/api/ask", requireAuth(), userLimit, async (req, res) => {
             siteKey,
             siteName: site?.name || site?.url,
             siteHost,
+            view: await viewFor(account, siteKey),
             question,
             history: req.body.history
         });

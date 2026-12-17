@@ -7,6 +7,7 @@ const { resolveSiteKey, getAccountSites } = require("../lib/siteAccount");
 const { groupShares } = require("../lib/groupShifts");
 const { toCsv } = require("../lib/csv");
 const { hasFeature } = require("../lib/limits");
+const { viewFor } = require("../lib/planView");
 const logger = require("../lib/logger");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -21,7 +22,7 @@ async function loadSite(req, res) {
         res.status(403).json({ error: "exports are part of Pro and Ultra", limit_reached: "plan" });
         return null;
     }
-    return site;
+    return { site, view: await viewFor(account, siteKey) };
 }
 
 function sendCsv(res, site, name, csv) {
@@ -33,8 +34,9 @@ function sendCsv(res, site, name, csv) {
 
 router.get("/api/export/daily", requireAuth(), async (req, res) => {
     try {
-        const site = await loadSite(req, res);
-        if (!site) return;
+        const found = await loadSite(req, res);
+        if (!found) return;
+        const { site } = found;
         const days = [30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
         const from = new Date(Date.now() - (days - 1) * DAY_MS).toISOString().slice(0, 10);
         const rows = await PageDay.find({ site_key: site.key, day: { $gte: from } }, { _id: 0, day: 1, page: 1, path: 1, sessions: 1, desktop: 1, mobile: 1, clicks: 1, goals: 1 })
@@ -52,10 +54,11 @@ router.get("/api/export/daily", requireAuth(), async (req, res) => {
 
 router.get("/api/export/groups", requireAuth(), async (req, res) => {
     try {
-        const site = await loadSite(req, res);
-        if (!site) return;
+        const found = await loadSite(req, res);
+        if (!found) return;
+        const { site, view } = found;
         const latest = await AnalysisResult.aggregate([
-            { $match: { site_key: site.key, k: { $gt: 0 } } },
+            { $match: { site_key: site.key, k: { $gt: 0 }, page: { $nin: view.hidden }, ...(view.since !== null ? { ran_at: { $gte: new Date(view.since) } } : {}) } },
             { $sort: { ran_at: -1 } },
             { $group: { _id: "$page", result: { $first: "$$ROOT" } } }
         ]);

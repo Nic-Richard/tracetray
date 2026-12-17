@@ -13,7 +13,10 @@ const { trackGroups } = require("./groupTracking");
 const { goalPatterns } = require("./goalPatterns");
 const { goalPosition } = require("./goalPosition");
 const { analysisRunning } = require("./analysisState");
+const { buildView } = require("./planView");
 const logger = require("./logger");
+
+const WINDOW_DAYS = 90;
 
 const ROOT = path.join(__dirname, "..", "..", "..");
 
@@ -36,7 +39,7 @@ function readGroups(base) {
     return out;
 }
 
-async function runAnalysis(siteKey, pageFilter = null) {
+async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = {}) {
     if (analysisRunning[siteKey]) {
         const err = new Error("analysis already running");
         err.code = "BUSY";
@@ -52,7 +55,7 @@ async function runAnalysis(siteKey, pageFilter = null) {
         const main = pageFilter ? await mainGoalFor(siteKey, pageFilter).catch(err => { logger.error("main goal lookup failed:", err); return null; }) : null;
         const env = { ...process.env, TRACETRAY_SITE_KEY: siteKey, TRACETRAY_PAGE_FILTER: pageFilter || "",
             TRACETRAY_GOAL: main ? JSON.stringify({ id: main.id, type: main.type, match: main.match }) : "",
-            TRACETRAY_ASSIGNMENTS: assignments };
+            TRACETRAY_ASSIGNMENTS: assignments, TRACETRAY_WINDOW_DAYS: String(Math.min(WINDOW_DAYS, historyDays || WINDOW_DAYS)) };
         await runProcess(process.execPath, [path.join(ROOT, "analysis", "extractFeatures.js")], { cwd: ROOT, env });
         logger.debug("extraction done");
 
@@ -69,6 +72,7 @@ async function runAnalysis(siteKey, pageFilter = null) {
         clusterResult.site_key = siteKey;
         clusterResult.page     = pageFilter || "all";
         clusterResult.ran_at   = new Date();
+        clusterResult.labels_checked = true;
 
         // Mobile results are stored without a separate model interpretation.
         if (mobileResult) {
@@ -76,7 +80,7 @@ async function runAnalysis(siteKey, pageFilter = null) {
             clusterResult.mobile = { ...mobile, failure: mobile.failure || null };
         }
 
-        clusterResult.click_summary = await getClickSummary(siteKey, pageFilter, 15);
+        clusterResult.click_summary = await getClickSummary(siteKey, pageFilter, 15, buildView({ historyDays }));
 
         try {
             const previous = await AnalysisResult.findOne({ site_key: siteKey, page: clusterResult.page }).sort({ ran_at: -1 }).lean();
@@ -91,7 +95,7 @@ async function runAnalysis(siteKey, pageFilter = null) {
                 const recentSess = await Session.findOne({ site_key: siteKey, end_time: { $ne: null } }).sort({ start_time: -1 }).lean();
                 pageUrl = recentSess?.page || null;
             }
-            const attentionResult = await computeAttentionProfile(siteKey, pageFilter || null);
+            const attentionResult = await computeAttentionProfile(siteKey, pageFilter || null, buildView({ historyDays }));
             const goal = main && { id: main.id, name: main.name, type: main.type, match: main.match, position: await goalPosition(siteKey, pageFilter, main) };
             if (goal) clusterResult.goal = goal;
             clusterResult.interpretation = interpretClusters({
@@ -107,7 +111,7 @@ async function runAnalysis(siteKey, pageFilter = null) {
 
         if (main && pageFilter) {
             try {
-                const patterns = await goalPatterns(siteKey, pageFilter, main, new URL(pageFilter).origin, readGroups(assignments));
+                const patterns = await goalPatterns(siteKey, pageFilter, main, new URL(pageFilter).origin, readGroups(assignments), Math.min(WINDOW_DAYS, historyDays || WINDOW_DAYS));
                 clusterResult.goal_patterns = patterns?.desktop || null;
                 if (clusterResult.mobile) clusterResult.mobile.goal_patterns = patterns?.mobile || null;
             } catch (err) {

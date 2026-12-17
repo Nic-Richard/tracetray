@@ -5,6 +5,8 @@ const { clickMatches, formMatches } = require("./goals");
 const { sectionTimes } = require("./sectionAttention");
 const { sourceName } = require("./sources");
 const { twoSided } = require("./pvalue");
+const { storedTarget } = require("./privacy");
+const { withNumericEnd } = require("./visitTimes");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_DAYS = 90;
@@ -54,11 +56,12 @@ function factsOf(session, goal, layout, origin, skipSection) {
     for (const e of session.events) {
         if (e.type !== "click" && e.type !== "tap") continue;
         if (clickMatches(goal, e)) continue;
-        if (e.target?.text || e.target?.href) {
+        const target = storedTarget(e);
+        if (target?.text || target?.href) {
             // Links to other pages are grouped by the part of the page they sit in: that part sent people away.
-            const el = layout?.elements?.find(x => (e.target.text && x.text === e.target.text) || (!e.target.text && e.target.href && x.href === e.target.href));
-            const leaves = e.target.tag === "A" && e.target.href?.startsWith("/") && e.target.href !== pagePath && el && sectionAt(layout, el.top);
-            facts.add(leaves ? `Left through a link in “${sectionAt(layout, el.top).name}”` : `Clicked “${e.target.text || e.target.href}”`);
+            const el = layout?.elements?.find(x => (target.text && x.text === target.text) || (!target.text && target.href && x.href === target.href));
+            const leaves = target.tag === "A" && target.href?.startsWith("/") && target.href !== pagePath && el && sectionAt(layout, el.top);
+            facts.add(leaves ? `Left through a link in “${sectionAt(layout, el.top).name}”` : `Clicked “${target.text || target.href}”`);
         }
         else {
             const py = typeof e.py === "number" ? e.py : typeof e.viewport_midpoint === "number" ? e.viewport_midpoint - (e.viewport_height || 0) / 2 + e.y : null;
@@ -174,17 +177,17 @@ function leversFor(sessions, groups, goal, layout, origin) {
 }
 
 /** groups: each device's visit-to-group map from this run, for the per-group levers. */
-async function goalPatterns(siteKey, page, goal, origin, groups = {}) {
+async function goalPatterns(siteKey, page, goal, origin, groups = {}, windowDays = WINDOW_DAYS) {
     if (!goal || !page) return null;
     const shots = await PageShot.find({ site_key: siteKey, page, layout: { $exists: true } }, { device: 1, layout: 1, page_height: 1 }).lean();
     const out = {};
     for (const device of ["desktop", "mobile"]) {
         const shot = shots.find(s => s.device === device);
-        const sessions = await Session.find({
+        const sessions = (await Session.find({
             site_key: siteKey, page, end_time: { $ne: null }, detailed: { $ne: false }, events_trimmed_at: { $exists: false },
-            start_time: { $gte: Date.now() - WINDOW_DAYS * DAY_MS },
+            start_time: { $gte: Date.now() - windowDays * DAY_MS },
             ...(device === "mobile" ? { device_type: "mobile" } : { device_type: { $ne: "mobile" } })
-        }, { session_id: 1, events: 1, start_time: 1, end_time: 1, goal_hits: 1, referrer: 1, page_path: 1, _id: 0 }).sort({ start_time: -1 }).limit(LIMIT).lean();
+        }, { session_id: 1, events: 1, start_time: 1, end_time: 1, goal_hits: 1, referrer: 1, page_path: 1, _id: 0 }).sort({ start_time: -1 }).limit(LIMIT).lean()).map(withNumericEnd);
         const layout = shot && { ...shot.layout, height: shot.page_height };
         out[device] = { goal: goal.name, ...patternsFor(sessions, goal, layout, origin), levers: groups[device] ? leversFor(sessions, groups[device], goal, layout, origin) : {} };
     }

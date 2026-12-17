@@ -36,11 +36,13 @@ app.use(clerkMiddleware());
 
 // Stripe verifies the raw webhook body.
 app.use("/webhook/stripe", express.raw({ type: "application/json" }));
-app.use("/collect", express.json({ limit: "5mb", type: "text/plain" }));
+// The tracker never compresses, and a small compressed body could unpack into a lot of text to mask.
+app.use("/collect", express.json({ limit: "5mb", type: () => true, inflate: false }));
 app.use(express.json({ limit: "5mb" }));
 // Express 5 leaves req.body undefined when a request has no body; routes expect an object.
 app.use((req, res, next) => { if (req.body === undefined) req.body = {}; next(); });
 app.use(require("./src/middleware/accountClosing").createAccountClosing());
+app.use(require("./src/middleware/pageAccess").createPageAccess());
 // Same addresses as nginx: pages without .html, and the old .html ones redirect.
 app.get(/^\/(pricing|privacy|terms|collects|sign-in|billing|tracetray)\.html$/, (req, res) => {
     const query = req.originalUrl.indexOf("?");
@@ -76,7 +78,7 @@ app.use(require("./src/routes/paths"));
 
 // Malformed or oversized bodies come from bots and broken clients; answer without logging a stack trace.
 app.use((err, req, res, next) => {
-    if (err.type === "entity.parse.failed" || err.type === "entity.too.large") return res.sendStatus(err.status || 400);
+    if (err.type === "entity.parse.failed" || err.type === "entity.too.large" || err.type === "encoding.unsupported") return res.sendStatus(err.status || 400);
     next(err);
 });
 

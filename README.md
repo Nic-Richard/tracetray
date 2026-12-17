@@ -227,7 +227,7 @@ The sign-in page mounts Clerk's prebuilt sign-in component. Available providers 
 
 ## Data handling
 
-TraceTray does not record keystrokes, passwords, form values, payment details, or full session video.
+TraceTray does not record keystrokes or session video, and doesn't read form fields or editable areas. Emails and recognizable tokens in labels, IDs and addresses, and long numbers in labels, are masked in the browser and again on the server (`server/src/lib/privacy.js`). A name or short code that a site puts in a button label or address can still be recorded.
 
 Tracked data may include:
 
@@ -238,7 +238,7 @@ Tracked data may include:
 - page and referrer URLs
 - session timing
 - device category
-- short labels from clicked elements
+- short labels of clicked links and buttons
 
 Website owners are responsible for providing any notice or consent required for their visitors.
 

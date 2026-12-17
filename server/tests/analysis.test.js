@@ -17,6 +17,7 @@ test("saved rule-based analyses get current wording on read without rewriting st
                 return { sort: () => ({ lean: async () => structuredClone(saved) }) };
             } } };
             if (name === "./interpretClusters") return require("../src/lib/interpretClusters");
+            if (name === "./privacy") return require("../src/lib/privacy");
             return {};
         },
         module: lib,
@@ -137,6 +138,8 @@ function analysisHandler({ failProcess = false, failSave = false, busy = false, 
             };
             if (name === "../lib/groupTracking") return { trackGroups: (previous, current) => current };
             if (name === "../lib/logger") return { debug() {}, info() {}, error() {} };
+            if (name === "../lib/planView") return { buildView: () => null };
+            if (name === "../lib/limits") return { isPageLocked: async () => false, limitsFor: () => ({ historyDays: 730 }) };
             return {};
     };
     vm.runInNewContext(code, {
@@ -234,6 +237,8 @@ test("goal windows never include the goal itself and both sides use the same win
             if (name === "path") return path;
             if (name === "fs") return { mkdirSync() {}, readdirSync() { return []; }, writeFileSync(file, body) { written[path.basename(file)] = body; } };
             if (name === "../server/src/lib/goals") return require("../src/lib/goals");
+            if (name === "../server/src/lib/privacy") return require("../src/lib/privacy");
+            if (name === "../server/src/lib/visitTimes") return require("../src/lib/visitTimes");
             return clicks;
         },
         __dirname: path.resolve(__dirname, "../../analysis"),

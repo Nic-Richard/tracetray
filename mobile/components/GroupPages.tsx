@@ -92,7 +92,7 @@ export default function GroupPages({
             >
               <Text style={styles.text}>{row.path}</Text>
               <Text style={styles.muted}>
-                {row.sessions.toLocaleString()} visits · {row.clicks.toLocaleString()} clicks ·{" "}
+                {row.sessions.toLocaleString()} visits · {row.clicks.toLocaleString()} clicks and taps ·{" "}
                 {row.sessions ? Math.round((row.desktop / row.sessions) * 100) : 0}% desktop
               </Text>
             </View>

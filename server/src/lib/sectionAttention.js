@@ -3,6 +3,9 @@
 const { Session, PageShot } = require("../db/models");
 const { RECENT_SESSION_LIMIT } = require("../config");
 const { mainGoalFor } = require("./goalHits");
+const { maskText, maskPath } = require("./privacy");
+const { withNumericEnd, screenClock } = require("./visitTimes");
+const { within } = require("./planView");
 
 // A section counts as seen once a third of it, or half a screen of it, has been in view.
 const SEEN_SHARE = 1 / 3;
@@ -14,6 +17,7 @@ const MAX_GAP_MS = 60000;
 const RAGE_CLICKS = 3, RAGE_MS = 1000, RAGE_PX = 40;
 const MIN_VISITS = 30;
 const MIN_CALLOUT_SHARE = 0.03;
+const FIELD_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION"]);
 
 const median = values => {
     if (!values.length) return null;
@@ -44,8 +48,9 @@ function viewSpans(session) {
 function sectionTimes(session, geometry, sections, scale) {
     const ms = new Array(sections.length).fill(0), seen = new Array(sections.length).fill(false), returned = new Array(sections.length).fill(false);
     const state = new Array(sections.length).fill("never"), stay = new Array(sections.length).fill(0);
+    const clock = screenClock(session);
     for (const [from, to, top] of viewSpans(session)) {
-        const length = Math.min(Math.max(0, to - from), MAX_GAP_MS);
+        const length = Math.min(Math.max(0, clock(to) - clock(from)), MAX_GAP_MS);
         const viewTop = top * scale, viewBottom = (top + geometry.viewport) * scale;
         sections.forEach((s, i) => {
             const overlap = Math.min(viewBottom, s.bottom) - Math.max(viewTop, s.top);
@@ -67,7 +72,7 @@ function sectionTimes(session, geometry, sections, scale) {
 function clicksOf(session) {
     return session.events.filter(e => e.type === "click" || e.type === "tap").map(e => ({
         target: e.target || null,
-        text: e.text || null,
+        field: e.field === true || FIELD_TAGS.has(String(e.tag || "").toUpperCase()),
         x: e.x,
         py: typeof e.py === "number" ? e.py : typeof e.viewport_midpoint === "number" ? e.viewport_midpoint - (e.viewport_height || 0) / 2 + e.y : null,
         timestamp: e.timestamp
@@ -75,7 +80,9 @@ function clicksOf(session) {
 }
 
 // By text first: in a page group, a link to a spot on the same page has each page's own address.
-const sameElement = (target, el) => target.text && el.text ? target.text === el.text : Boolean(target.href) && target.href === el.href;
+const sameElement = (target, el) => (target.text && el.text
+    ? target.text === el.text || target.text === maskText(el.text)
+    : Boolean(target.href) && Boolean(el.href) && (target.href === el.href || target.href === maskPath(el.href)));
 
 function rageIn(clicks) {
     return clicks.some((c, i) => {
@@ -120,11 +127,11 @@ function deviceAttention(sessions, shot, goal) {
                 if (index >= 0) usedHere.add(index);
                 continue;
             }
-            if (click.py == null) continue;
+            if (click.py == null || click.field) continue;
             const y = click.py * scale;
             const picture = media.find(m => y >= m.top && y <= m.top + m.height);
-            const key = picture ? `media:${picture.name}` : `text:${click.text || ""}:${Math.round(y / 100)}`;
-            if (!deadHere.has(key)) deadHere.set(key, { picture: Boolean(picture), name: picture ? picture.name : click.text, top: picture ? picture.top + picture.height / 2 : y, left: picture ? picture.left + picture.width / 2 : click.x, clicks: [] });
+            const key = picture ? `media:${picture.name}` : `spot:${Math.round(y / 100)}`;
+            if (!deadHere.has(key)) deadHere.set(key, { picture: Boolean(picture), name: picture ? picture.name : null, top: picture ? picture.top + picture.height / 2 : y, left: picture ? picture.left + picture.width / 2 : click.x, clicks: [] });
             deadHere.get(key).clicks.push(click);
         }
         for (const index of usedHere) used.set(index, (used.get(index) || 0) + 1);
@@ -161,7 +168,7 @@ function callouts(sections, dead, goal) {
     const out = [];
     const deadTop = dead[0];
     if (deadTop && deadTop.share >= MIN_CALLOUT_SHARE) {
-        const what = deadTop.picture ? `the picture “${deadTop.name}”` : deadTop.name ? `“${deadTop.name}”` : "something that isn't a button";
+        const what = deadTop.picture ? `the picture “${deadTop.name}”` : "something that isn't a button";
         out.push(`${pct(deadTop.share)} of visits clicked ${what}, which doesn't do anything${deadTop.rage_share >= 0.2 ? `; ${pct(deadTop.rage_share)} of them clicked it again and again` : ""}.`);
     }
     const gap = sections.filter(s => s.goal && s.goal.reached - s.goal.missed >= 5 && s.goal.reached >= 1.5 * s.goal.missed)
@@ -172,18 +179,18 @@ function callouts(sections, dead, goal) {
     return out.slice(0, 3);
 }
 
-async function sectionAttention(siteKey, page) {
+async function sectionAttention(siteKey, page, view = null) {
     if (!page) return null;
     const shots = await PageShot.find({ site_key: siteKey, page, error: null, layout: { $exists: true } }, { device: 1, layout: 1, page_height: 1 }).lean();
     if (!shots.length) return null;
     const goal = await mainGoalFor(siteKey, page).catch(() => null);
     const out = {};
     for (const shot of shots) {
-        const sessions = await Session.find({
+        const sessions = await Session.find(within({
             site_key: siteKey, page, end_time: { $ne: null }, detailed: { $ne: false }, events_trimmed_at: { $exists: false },
             ...(shot.device === "mobile" ? { device_type: "mobile" } : { device_type: { $ne: "mobile" } })
-        }, { events: 1, start_time: 1, end_time: 1, goal_hits: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
-        out[shot.device] = deviceAttention(sessions, shot, goal);
+        }, view), { events: 1, start_time: 1, end_time: 1, goal_hits: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
+        out[shot.device] = deviceAttention(sessions.map(withNumericEnd), shot, goal);
     }
     return out;
 }

@@ -13,7 +13,8 @@ export default function GoalLine({ page }: { page: string }) {
   const rates = useLoad(() => api.goalRates(siteKey, page, 30), [api, siteKey, page]);
   const [saving, setSaving] = useState(false);
 
-  if (rates.error || !rates.data) return null;
+  if (rates.error) return <p className="goal-line empty-goal" role="status">The goal rate didn't load: {rates.error}. <button type="button" className="link-button" onClick={rates.reload}>Try again</button></p>;
+  if (!rates.data) return null;
   const goals = rates.data.goals;
   if (!goals.length) {
     return (

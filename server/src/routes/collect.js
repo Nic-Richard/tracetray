@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const { Account, Session } = require("../db/models");
 const { ensureAccountSites } = require("../lib/siteAccount");
-const { normalizeTrackingDomain, visitTime, cleanSummary, cleanReferrer, isBot } = require("../lib/tracking");
+const { normalizeTrackingDomain, visitTime, inVisitRange, cleanSummary, cleanReferrer, isBot } = require("../lib/tracking");
 const logger = require("../lib/logger");
 const { groupPage } = require("../lib/pageGroups");
 const { countSession } = require("../lib/pageDays");
@@ -11,29 +11,35 @@ const { detailRate, inSample } = require("../lib/sampling");
 const { markBatch, markAttention } = require("../lib/goalHits");
 const { visitorIdFor } = require("../lib/visitorId");
 const { startCollection } = require("../lib/collectionState");
+const { cleanEvents, cleanUrl, eventsForGoals } = require("../lib/privacy");
+const { ownAddress, siteDomain } = require("../lib/siteAddress");
 
 const RATE_WINDOW_MS = 60 * 1000;
-const RATE_LIMIT = 240;
+// About 60 people reading at once behind one office address. Bytes are capped too, since masking costs CPU by size.
+const RATE_LIMIT = 1200, RATE_BYTES = 12 * 1024 * 1024;
+const UNSIZED_BYTES = 64 * 1024;
+const MAX_BATCH_NUMBER = 100000;
+const SESSION_ID = /^[\w.-]{1,100}$/;
 const MAX_BATCH_EVENTS = 2000;
+const ACTIVITY_SLACK_MS = 10 * 60 * 1000;
+const CLOCK_SKEW_MS = 2 * 60 * 1000;
 const MAX_SESSION_EVENTS = 30000;
+const MAX_VISIBLE_MS = 24 * 60 * 60 * 1000;
 const requestsByIp = new Map();
 
-function overRateLimit(ip) {
+function overRateLimit(ip, bytes) {
     const now = Date.now();
     if (requestsByIp.size > 50000) {
         for (const [key, entry] of requestsByIp) if (entry.resetAt <= now) requestsByIp.delete(key);
     }
     const entry = requestsByIp.get(ip);
     if (!entry || entry.resetAt <= now) {
-        requestsByIp.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
-        return false;
+        requestsByIp.set(ip, { count: 1, bytes, resetAt: now + RATE_WINDOW_MS });
+        return bytes > RATE_BYTES;
     }
     entry.count += 1;
-    return entry.count > RATE_LIMIT;
-}
-
-function text(value, max) {
-    return typeof value === "string" ? value.slice(0, max) : null;
+    entry.bytes += bytes;
+    return entry.count > RATE_LIMIT || entry.bytes > RATE_BYTES;
 }
 
 // Every tracker batch needs its site's account; a short cache saves a lookup per request, including for
@@ -54,19 +60,20 @@ async function accountFor(siteKey) {
 router.post("/collect", async (req, res) => {
     let finishCollection;
     try {
-        if (overRateLimit(req.ip)) return res.sendStatus(429);
+        if (overRateLimit(req.ip, Number(req.get("content-length")) || UNSIZED_BYTES)) return res.sendStatus(429);
         if (isBot(req.get("user-agent"))) return res.sendStatus(204);
 
         const data = req.body || {};
-        const siteKey = String(data.key || "").trim().slice(0, 64);
-        const sessionId = String(data.session_id || "").trim().slice(0, 100);
-        const events = (Array.isArray(data.events) ? data.events.slice(0, MAX_BATCH_EVENTS) : [])
+        const asText = value => (typeof value === "string" ? value : "");
+        const siteKey = asText(data.key).trim().slice(0, 64);
+        const sessionId = asText(data.session_id).trim().slice(0, 100);
+        const received = (Array.isArray(data.events) ? data.events.slice(0, MAX_BATCH_EVENTS) : [])
             .filter(e => e && typeof e === "object" && !Array.isArray(e) && typeof e.type === "string");
         const originDomain = normalizeTrackingDomain(req.headers.origin);
         const pageDomain = normalizeTrackingDomain(data.page);
         const trackingDomain = originDomain || pageDomain;
 
-        if (!siteKey || !sessionId || !trackingDomain) return res.sendStatus(204);
+        if (!siteKey || !SESSION_ID.test(sessionId) || !trackingDomain) return res.sendStatus(204);
         if (originDomain && pageDomain && originDomain !== pageDomain) return res.sendStatus(204);
 
         finishCollection = startCollection(siteKey);
@@ -77,6 +84,9 @@ router.post("/collect", async (req, res) => {
         if (!site) return res.sendStatus(204);
 
         if (!site.domain) {
+            // An address the owner gave decides who can claim the key.
+            const own = ownAddress(site), expected = siteDomain(site);
+            if (expected && expected !== trackingDomain) return res.sendStatus(204);
             await Account.updateOne(
                 {
                     _id: account._id,
@@ -94,7 +104,7 @@ router.post("/collect", async (req, res) => {
                 {
                     $set: {
                         "sites.$.domain": trackingDomain,
-                        "sites.$.url": `${new URL(req.headers.origin || data.page).protocol}//${new URL(req.headers.origin || data.page).host}`
+                        "sites.$.url": own ? own.origin : new URL(originDomain ? req.headers.origin : data.page).origin
                     }
                 }
             );
@@ -104,14 +114,28 @@ router.post("/collect", async (req, res) => {
             site = account?.sites.find(item => item.key === siteKey);
         }
 
-        if (!site || site.domain !== trackingDomain) return res.sendStatus(204);
+        if (!site || siteDomain(site) !== trackingDomain) return res.sendStatus(204);
+
+        // Masking costs CPU, so it waits until the key and domain check out.
+        const address = cleanUrl(data.page);
+        if (!address) return res.sendStatus(204);
+        const now = Date.now();
+        let clockOffset = 0;
+        if (Number.isFinite(data.sent_at) && Math.abs(now - data.sent_at) > CLOCK_SKEW_MS) {
+            // The first batch's correction holds for the whole visit, so delivery time doesn't jitter it.
+            const known = await Session.findOne({ site_key: siteKey, session_id: sessionId }, { clock_offset: 1, _id: 0 }).lean();
+            clockOffset = known ? known.clock_offset || 0 : now - data.sent_at;
+        }
+        const onOurClock = value => (clockOffset && Number.isFinite(value) ? value + clockOffset : value);
+        const events = cleanEvents(received.map(e => (clockOffset ? { ...e, timestamp: onOurClock(e.timestamp) } : e)))
+            .filter(e => inVisitRange(e.timestamp, now));
 
         const isFinal = !!data.end_time;
         isFinal
-            ? logger.debug(`final  key=${siteKey}  session=${sessionId}  duration=${data.summary?.duration_ms}ms`)
-            : logger.debug(`batch  key=${siteKey}  session=${sessionId}  events=${data.events?.length}`);
+            ? logger.debug(`final  key=${siteKey}  session=${sessionId}  duration=${cleanSummary(data.summary)?.duration_ms}ms`)
+            : logger.debug(`batch  key=${siteKey}  session=${sessionId}  events=${received.length}`);
 
-        const { page, path } = groupPage(text(data.page, 2000), site.page_groups || []);
+        const { page, path } = groupPage(address, site.page_groups || []);
         const deviceType = data.device_type === "mobile" ? "mobile" : "desktop";
 
         // In production an account with no plan only keeps collecting during its 30-day hold.
@@ -132,41 +156,64 @@ router.post("/collect", async (req, res) => {
         const depths = events.filter(e => e.type === "scroll" || (e.type === "page_load" && e.measured === true))
             .map(e => e.scroll_depth).filter(d => typeof d === "number" && d >= 0 && d <= 1);
 
-        const now = Date.now();
-        const startTime = visitTime(data.start_time, now);
-        const endTime = data.end_time === undefined || data.end_time === null ? undefined : Math.max(startTime, visitTime(data.end_time, now));
+        const startTime = visitTime(onOurClock(data.start_time), now);
+        const endTime = data.end_time === undefined || data.end_time === null ? undefined : Math.max(startTime, visitTime(onOurClock(data.end_time), now));
 
-        const write = await Session.updateOne(
-            { site_key: siteKey, session_id: sessionId },
+        const highest = {};
+        if (depths.length) highest.max_scroll_depth = Math.max(...depths);
+        if (Number.isFinite(data.visible_ms)) highest.visible_ms = Math.min(MAX_VISIBLE_MS, Math.max(0, Math.min(data.visible_ms, (endTime ?? now) - startTime + 1000)));
+        const batch = Number.isInteger(data.batch) && data.batch > 0 && data.batch <= MAX_BATCH_NUMBER ? data.batch : null;
+        // A batch already stored matches nothing, so its insert hits the unique index.
+        const save = () => Session.updateOne(
+            { site_key: siteKey, session_id: sessionId, ...(batch ? { batches: { $ne: batch } } : {}) },
             {
-                ...(depths.length ? { $max: { max_scroll_depth: Math.max(...depths) } } : {}),
+                ...(Object.keys(highest).length ? { $max: highest } : {}),
                 $set: {
                     site_key: siteKey,
                     device_type: deviceType,
                     referrer: cleanReferrer(data.referrer),
                     page,
                     page_path: path,
-                    start_time: startTime,
                     end_time: endTime,
-                    summary: cleanSummary(data.summary),
+                    summary: cleanSummary(data.summary, (endTime ?? now) - startTime + 1000),
                     detailed,
                     updated_at: Date.now()
                 },
-                $setOnInsert: { visitor_id: visitorId },
+                $setOnInsert: { visitor_id: visitorId, start_time: startTime, clock_offset: clockOffset },
                 // A positive $slice keeps a session's first events and drops anything past the cap.
-                $push: { events: { $each: keptEvents, $slice: MAX_SESSION_EVENTS } }
+                $push: { events: { $each: keptEvents, $slice: MAX_SESSION_EVENTS } },
+                ...(batch ? { $addToSet: { batches: batch } } : {})
             },
             { upsert: true }
         );
+        let write;
+        try {
+            write = await save();
+        } catch (err) {
+            if (err?.code !== 11000) throw err;
+            // Two batches can race to create a visit, so only a second refusal means a duplicate.
+            try {
+                write = await save();
+            } catch (again) {
+                if (again?.code !== 11000) throw again;
+                return res.sendStatus(200);
+            }
+        }
+
+        if (endTime === undefined) {
+            const latest = events.reduce((max, e) => (e.timestamp <= now + ACTIVITY_SLACK_MS ? Math.max(max, e.timestamp) : max), 0);
+            if (latest) await Session.updateOne({ site_key: siteKey, session_id: sessionId, end_time: { $type: "number", $lt: latest } }, { $unset: { end_time: 1 } });
+        }
 
         await countSession({
             siteKey, page, path, startTime, deviceType,
-            clicks: events.filter(e => e?.type === "click").length,
+            clicks: events.filter(e => e?.type === "click" || e?.type === "tap").length,
             newSession: write.upsertedCount === 1
         });
 
         // Goals read every event in the batch, so visits past the plan's allowance still count.
-        await markBatch(site, { session_id: sessionId, page, page_path: path, start_time: startTime, visitor_id: visitorId }, events, write.upsertedCount === 1);
+        // They match the unmasked events, and only the IDs of goals reached are stored from them.
+        await markBatch(site, { session_id: sessionId, page, page_path: path, start_time: startTime, visitor_id: visitorId }, eventsForGoals(received), write.upsertedCount === 1);
         if (isFinal) await markAttention(siteKey, sessionId, site.goals || []);
 
         res.sendStatus(200);

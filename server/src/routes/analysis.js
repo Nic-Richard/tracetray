@@ -14,7 +14,7 @@ const {
     createAnalysisPermit,
     consumeAnalysisPermit
 } = require("../lib/analysisState");
-const { isPageLocked } = require("../lib/limits");
+const { isPageLocked, limitsFor } = require("../lib/limits");
 const logger = require("../lib/logger");
 
 router.post("/api/analysis-permit", requireAuth(), async (req, res) => {
@@ -126,7 +126,7 @@ router.post("/api/run-analysis", requireAuth(), async (req, res) => {
     }
 
     try {
-        const result = await runAnalysis(siteKey, pageFilter);
+        const result = await runAnalysis(siteKey, pageFilter, { historyDays: limitsFor(account)?.historyDays ?? null });
         res.json({ ok: true, result });
     } catch (err) {
         if (err.code === "BUSY") return res.status(409).json({ error: "analysis already running" });

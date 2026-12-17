@@ -5,7 +5,8 @@ const accountRequestsPending = id => active.has(id);
 
 function createAccountClosing({ userId = req => getAuth(req).userId, requested = id => AccountDeletion.exists({ clerk_user_id: id }) } = {}) {
     return async (req, res, next) => {
-        if (!req.path.startsWith("/api/") || ["/api/config", "/api/account-deletion"].includes(req.path)) return next();
+        const path = req.path.toLowerCase();
+        if (!path.startsWith("/api/") || ["/api/config", "/api/account-deletion"].includes(path)) return next();
         const id = userId(req);
         if (id) {
             active.set(id, (active.get(id) || 0) + 1);

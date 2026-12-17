@@ -2,6 +2,8 @@ const { Session, AnalysisResult } = require("../db/models");
 const { ENGAGED } = require("./tracking");
 const { windowMeasures } = require("./compare");
 const { interpretClusters } = require("./interpretClusters");
+const { scrubSavedAnalysis } = require("./privacy");
+const { within, countsOnly } = require("./planView");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -18,8 +20,8 @@ function analysisPageFilter(page) {
     return page && page !== "all" ? page : { $in: ["all", null] };
 }
 
-async function getSessionCounts(siteKey, page) {
-    const filter     = { site_key: siteKey };
+async function getSessionCounts(siteKey, page, view = null) {
+    const filter     = within({ site_key: siteKey }, countsOnly(view));
     const pageFilter = page && page !== "all" ? { page } : {};
     const analysableFilter = { ...filter, ...pageFilter, end_time: { $ne: null }, ...INTERACTION_FILTER };
 
@@ -35,8 +37,8 @@ async function getSessionCounts(siteKey, page) {
 }
 
 // Signs that a page's visit count overstates its real audience.
-async function getVisitQuality(siteKey, page) {
-    const filter = { site_key: siteKey, end_time: { $ne: null }, ...(page && page !== "all" ? { page } : {}) };
+async function getVisitQuality(siteKey, page, view = null) {
+    const filter = within({ site_key: siteKey, end_time: { $ne: null }, ...(page && page !== "all" ? { page } : {}) }, countsOnly(view));
     const [total, interactive, short] = await Promise.all([
         Session.countDocuments(filter),
         Session.countDocuments({ ...filter, ...INTERACTION_FILTER }),
@@ -45,8 +47,12 @@ async function getVisitQuality(siteKey, page) {
     return { total, without_interaction: total - interactive, under_3_seconds: short };
 }
 
-async function latestAnalysis(siteKey, page) {
-    const result = await AnalysisResult.findOne({ site_key: siteKey, page: analysisPageFilter(page) }).sort({ ran_at: -1 }).lean();
+async function latestAnalysis(siteKey, page, view = null) {
+    // A site-wide analysis mixes in the pages past the plan's limit.
+    if (view?.hidden.length && (!page || page === "all")) return null;
+    const filter = { site_key: siteKey, page: analysisPageFilter(page) };
+    if (view && view.since !== null) filter.ran_at = { $gte: new Date(view.since) };
+    const result = scrubSavedAnalysis(await AnalysisResult.findOne(filter).sort({ ran_at: -1 }).lean());
     if (result?.interpretation?.source === "rules") {
         result.interpretation = interpretClusters({ desktop: result, mobile: result.mobile, pageUrl: result.page, goal: result.goal });
         result.interpretation.first_impression_note = null;
@@ -55,18 +61,18 @@ async function latestAnalysis(siteKey, page) {
 }
 
 // `from`/`to` (YYYY-MM-DD, `to` exclusive) chart a fixed range such as a calendar month instead of the last N days.
-async function getTimeseries(siteKey, { days = 14, page = null, from = null, to = null } = {}) {
+async function getTimeseries(siteKey, { days = 14, page = null, from = null, to = null, view = null } = {}) {
     // Start at midnight UTC of the first charted day so the total matches the daily series.
     const firstDay = from || new Date(Date.now() - (days - 1) * DAY_MS).toISOString().slice(0, 10);
     const cutoff = Date.parse(`${firstDay}T00:00:00Z`);
     const end = to ? Date.parse(`${to}T00:00:00Z`) : null;
     if (from) days = Math.max(1, Math.round((Math.min(end, Date.now()) - cutoff) / DAY_MS));
-    const filter = {
+    const filter = within({
         site_key: siteKey,
         end_time: { $ne: null },
         start_time: { $gte: cutoff, ...(end ? { $lt: end } : {}) },
         ...(page ? { page } : {})
-    };
+    }, countsOnly(view));
 
     const isMobile = { $eq: ["$device_type", "mobile"] };
     const rows = await Session.aggregate([
@@ -109,7 +115,7 @@ async function getUxTrends(siteKey, { page = "all", weeks = 8, since = null, now
         if (from + WEEK_MS > oldest) windows.push({ from, to: Math.min(from + WEEK_MS, now) });
     }
     const pageKey = page === "all" ? null : page;
-    const measured = await Promise.all(windows.map(w => windowMeasures(siteKey, pageKey, w.from, w.to)));
+    const measured = await Promise.all(windows.map(w => windowMeasures(siteKey, pageKey, Math.max(w.from, oldest), w.to)));
     const points = windows.map((w, i) => {
         const m = measured[i];
         return {
@@ -125,12 +131,13 @@ async function getUxTrends(siteKey, { page = "all", weeks = 8, since = null, now
     return { page, points };
 }
 
-async function getPages(siteKey) {
+async function getPages(siteKey, { view = null, days = null, now = Date.now() } = {}) {
+    const from = days ? (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS : null;
     const pages = await Session.aggregate([
-        { $match: { site_key: siteKey, end_time: { $ne: null }, page: { $ne: null } } },
+        { $match: within({ site_key: siteKey, end_time: { $ne: null }, page: { $ne: null } }, countsOnly(view)) },
         { $group: {
             _id:        "$page",
-            sessions:   { $sum: 1 },
+            sessions:   { $sum: from === null ? 1 : { $cond: [{ $gte: ["$start_time", from] }, 1, 0] } },
             analysable: { $sum: { $cond: [
                 { $or: [
                     { $gt: ["$summary.mouse_moves", 0] },
@@ -141,7 +148,7 @@ async function getPages(siteKey) {
             ]}},
             last_seen:  { $max: "$start_time" }
         }},
-        { $sort: { sessions: -1 } }
+        { $sort: { sessions: -1, last_seen: -1 } }
     ]);
 
     return pages.map(p => ({
@@ -188,7 +195,7 @@ function splitJourneys(sessions) {
 // Journeys over the last `days`, read one visitor at a time so memory doesn't grow with traffic.
 async function getJourney(siteKey, { days = 30, now = Date.now() } = {}) {
     const cursor = Session.find(
-        { site_key: siteKey, end_time: { $ne: null }, visitor_id: { $ne: null }, start_time: { $gte: now - days * DAY_MS } },
+        { site_key: siteKey, end_time: { $ne: null }, visitor_id: { $ne: null }, start_time: { $gte: (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS } },
         { visitor_id: 1, page: 1, start_time: 1, end_time: 1, _id: 0 }
     ).sort({ visitor_id: 1, start_time: 1 }).lean().cursor();
 
@@ -246,11 +253,11 @@ function referrerHost(referrer, ownHost = null) {
     } catch { return "other"; }
 }
 
-async function getReferrers(siteKey, { days = 30, page = null, limit = 15, ownHost = null, from = null, to = null } = {}) {
+async function getReferrers(siteKey, { days = 30, page = null, limit = 15, ownHost = null, from = null, to = null, view = null } = {}) {
     const start = from ? Date.parse(`${from}T00:00:00Z`) : Date.now() - days * DAY_MS;
     const end = to ? { $lt: Date.parse(`${to}T00:00:00Z`) } : {};
     const rows = await Session.aggregate([
-        { $match: { site_key: siteKey, end_time: { $ne: null }, start_time: { $gte: start, ...end }, ...(page ? { page } : {}) } },
+        { $match: within({ site_key: siteKey, end_time: { $ne: null }, start_time: { $gte: start, ...end }, ...(page ? { page } : {}) }, countsOnly(view)) },
         { $group: { _id: "$referrer", n: { $sum: 1 } } }
     ]);
     const counts = {};

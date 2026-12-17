@@ -5,6 +5,8 @@ const net = require("net");
 const path = require("path");
 const { Account, Session, PageShot } = require("../db/models");
 const logger = require("./logger");
+const { maskPath } = require("./privacy");
+const { siteHome, onSite } = require("./siteAddress");
 
 const SHOT_DIR = process.env.PAGESHOT_DIR || path.join(__dirname, "..", "..", "..", "shots");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -110,7 +112,7 @@ function readLayout() {
     return { sections, elements, media };
 }
 
-async function capture(address, device, { trusted = false } = {}) {
+async function capture(address, device, { trusted = false, home = null } = {}) {
     const tab = await (await browser()).newPage();
     try {
         await tab.setViewport(DEVICES[device]);
@@ -121,6 +123,8 @@ async function capture(address, device, { trusted = false } = {}) {
             if (url.startsWith("data:")) return request.continue();
             if (SKIPPED_TYPES.has(request.resourceType()) || TRACKER.test(url)) return request.abort();
             if (trusted) return request.continue();
+            // A redirect or script can't move the picture to another host.
+            if (home && request.isNavigationRequest() && request.frame() === tab.mainFrame() && !(onSite(url, home) && safeToOpen(url))) return request.abort();
             publicUrl(url).then(ok => (ok ? request.continue() : request.abort())).catch(() => request.abort());
         });
         await tab.goto(address, { waitUntil: "networkidle2", timeout: 30000 });
@@ -146,17 +150,37 @@ const fileFor = (siteKey, page, device) => {
     return path.join(SHOT_DIR, siteKey.replace(/[^\w-]/g, ""), `${hash}-${device}.webp`);
 };
 
+// An address with a token or email in it, or one already masked, isn't a public page to open.
+function safeToOpen(address) {
+    try {
+        const url = new URL(address);
+        const path = url.pathname + (/^#!?\//.test(url.hash) ? url.hash : "");
+        return !/\/:[a-z]/i.test(path) && maskPath(path) === path;
+    } catch {
+        return false;
+    }
+}
+
 async function takeShots(siteKey, page) {
-    if (!await Account.exists({ deletion_requested_at: null, $or: [{ site_key: siteKey }, { "sites.key": siteKey }] })) return;
+    const account = await Account.findOne({ deletion_requested_at: null, $or: [{ site_key: siteKey }, { "sites.key": siteKey }] }, { sites: 1, site_key: 1, site_url: 1 }).lean();
+    if (!account) return;
+    const site = account.sites?.find(item => item.key === siteKey) || { key: siteKey, url: account.site_url };
+    const local = value => (process.env.PAGESHOT_LOCALHOST ? value.replace(/^(https?:\/\/)localhost\b/, `$1${process.env.PAGESHOT_LOCALHOST}`) : value);
+    let home = siteHome(site);
     let address = await addressFor(siteKey, page);
-    if (address && process.env.PAGESHOT_LOCALHOST) address = address.replace(/^(https?:\/\/)localhost\b/, `$1${process.env.PAGESHOT_LOCALHOST}`);
+    if (address && !(onSite(address, home) && safeToOpen(address))) address = null;
+    if (home) home = new URL(local(home.origin));
+    if (address) address = local(address);
+    const saved = await PageShot.find({ site_key: siteKey, page, file: { $ne: null } }, { address: 1 }).lean();
+    const foreign = saved.filter(s => s.address && home && !onSite(local(s.address), home)).map(s => s._id);
+    if (foreign.length) await removeShots({ site_key: siteKey, _id: { $in: foreign } });
     for (const device of Object.keys(DEVICES)) {
         const taken_at = new Date();
         try {
             if (!address || !(await publicUrl(address))) throw new Error("not a public address");
             let timer;
             const shot = await Promise.race([
-                capture(address, device),
+                capture(address, device, { home }),
                 new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timed out")), CAPTURE_TIMEOUT_MS); })
             ]).finally(() => clearTimeout(timer));
             const file = fileFor(siteKey, page, device);
@@ -213,4 +237,4 @@ async function removeShots(filter) {
 const removeUnviewedShots = (now = Date.now()) => removeShots({ viewed_at: { $lt: new Date(now - UNVIEWED_DAYS * DAY_MS) } });
 
 const shotsPending = siteKey => [...pending].some(key => key.startsWith(`${siteKey}|`));
-module.exports = { capture, closeBrowser, fileFor, DEVICES, refreshShots, shotInfo, shotFile, removeShots, removeUnviewedShots, publicUrl, privateAddress, shotsPending };
+module.exports = { capture, closeBrowser, fileFor, DEVICES, refreshShots, safeToOpen, shotInfo, shotFile, removeShots, removeUnviewedShots, publicUrl, privateAddress, shotsPending };

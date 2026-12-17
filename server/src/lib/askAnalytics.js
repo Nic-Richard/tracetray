@@ -1,12 +1,14 @@
 const { Anthropic } = require("@anthropic-ai/sdk");
 const siteData = require("./siteData");
 const { getClickSummary } = require("./clickSummary");
+const { daysShown } = require("./planView");
 const { computeAttentionProfile } = require("./attentionProfile");
 const pageDays = require("./pageDays");
 const { isGroup } = require("./pageGroups");
 const { Account } = require("../db/models");
 const { goalRate, goalTotals, goalWeeks, mainGoalFor } = require("./goalHits");
 const logger = require("./logger");
+const { maskForModel } = require("./privacy");
 
 const ASK_MODEL   = process.env.ASK_MODEL || "claude-haiku-5-5";
 const ASK_EFFORT  = process.env.ASK_EFFORT || "medium";
@@ -64,7 +66,7 @@ const TOOLS = [
     },
     {
         name: "get_top_clicks",
-        description: "The most clicked elements on desktop, by their visible text and HTML tag, with click counts.",
+        description: "The most used links and buttons, by label and HTML tag, with how many clicks and phone taps each had.",
         input_schema: {
             type: "object",
             properties: {
@@ -204,23 +206,28 @@ function summariseAnalysis(result) {
 }
 
 // The site key always comes from the signed-in account, never from tool input.
-async function runTool(siteKey, name, input = {}, { siteHost = null } = {}) {
+async function lookUp(siteKey, name, input = {}, { siteHost = null, view = null } = {}) {
     const page = pageArg(input);
+    if (page && view?.hidden.includes(page)) throw new Error("that page is past the plan's page limit this month, so its details are locked");
+    const asked = ["get_traffic_trend", "get_traffic_sources", "get_goals"].includes(name) ? monthArg(input) : null;
+    if (asked && view?.sinceDay && asked.to <= view.sinceDay) throw new Error(`that month is older than the ${view.historyDays} days of history in this plan`);
+    const month = asked && view?.sinceDay && asked.from < view.sinceDay ? { ...asked, from: view.sinceDay, history_starts: view.sinceDay } : asked;
+    const monthShown = month && { month: month.month, through: month.through, ...(month.history_starts ? { history_starts: month.history_starts } : {}) };
     switch (name) {
         case "list_pages": {
-            const [pages, sizes] = await Promise.all([siteData.getPages(siteKey), pageDays.groupSizes(siteKey)]);
-            return pages.slice(0, 100).map(p => (sizes[p.page] ? { ...p, pages_in_group: sizes[p.page] } : p));
+            const [pages, sizes] = await Promise.all([siteData.getPages(siteKey, { view }), pageDays.groupSizes(siteKey, view?.sinceDay ?? null)]);
+            return pages.slice(0, 100).map(p => ({ ...p, ...(sizes[p.page] ? { pages_in_group: sizes[p.page] } : {}), ...(view?.hidden.includes(p.page) ? { locked: true } : {}) }));
         }
         case "get_pages_in_group": {
             if (!page || !isGroup(page)) throw new Error("that page isn't a group; use list_pages to find groups");
-            const { total, rows } = await pageDays.pageMembers(siteKey, page, { sort: input.sort === "clicks" ? "clicks" : "sessions", limit: 15, days: [7, 30, 90].includes(input.days) ? input.days : null });
+            const { total, rows } = await pageDays.pageMembers(siteKey, page, { sort: input.sort === "clicks" ? "clicks" : "sessions", limit: 15, days: daysShown([7, 30, 90].includes(input.days) ? input.days : null, view) });
             return { pages_in_group: total, busiest: rows };
         }
         case "get_overview": {
             const [counts, analysis, quality] = await Promise.all([
-                siteData.getSessionCounts(siteKey, page || "all"),
-                siteData.latestAnalysis(siteKey, page || "all"),
-                siteData.getVisitQuality(siteKey, page || "all")
+                siteData.getSessionCounts(siteKey, page || "all", view),
+                siteData.latestAnalysis(siteKey, page || "all", view),
+                siteData.getVisitQuality(siteKey, page || "all", view)
             ]);
             return {
                 page: page || "whole site",
@@ -230,27 +237,24 @@ async function runTool(siteKey, name, input = {}, { siteHost = null } = {}) {
             };
         }
         case "get_traffic_trend": {
-            const month = monthArg(input);
-            if (month) return { month: month.month, through: month.through, ...await siteData.getTimeseries(siteKey, { page, from: month.from, to: month.to }) };
-            return siteData.getTimeseries(siteKey, { days: clampInt(input.days, 1, 90, 14), page });
+            if (month) return { ...monthShown, ...await siteData.getTimeseries(siteKey, { page, from: month.from, to: month.to, view }) };
+            return siteData.getTimeseries(siteKey, { days: daysShown(clampInt(input.days, 1, 90, 14), view), page, view });
         }
         case "get_top_clicks":
-            return getClickSummary(siteKey, page || "all", clampInt(input.limit, 1, 30, 15));
+            return getClickSummary(siteKey, page || "all", clampInt(input.limit, 1, 30, 15), view);
         case "get_traffic_sources": {
-            const month = monthArg(input);
             if (month) {
-                const { days, ...rest } = await siteData.getReferrers(siteKey, { page, ownHost: siteHost, from: month.from, to: month.to });
-                return { month: month.month, through: month.through, ...rest };
+                const { days, ...rest } = await siteData.getReferrers(siteKey, { page, ownHost: siteHost, from: month.from, to: month.to, view });
+                return { ...monthShown, ...rest };
             }
-            return siteData.getReferrers(siteKey, { days: clampInt(input.days, 1, 90, 30), page, ownHost: siteHost });
+            return siteData.getReferrers(siteKey, { days: daysShown(clampInt(input.days, 1, 90, 30), view), page, ownHost: siteHost, view });
         }
         case "get_goals": {
             const account = await Account.findOne({ "sites.key": siteKey }, { sites: 1 }).lean();
             const goals = account?.sites?.find(site => site.key === siteKey)?.goals || [];
             if (!goals.length) return "This website has no goals yet. Goals are set in Setup or from a page's Clicks tab.";
-            const month = monthArg(input);
-            const days = [7, 30, 90].includes(input.days) ? input.days : 30;
-            const period = month ? { month: month.month, through: month.through } : { days };
+            const days = daysShown([7, 30, 90].includes(input.days) ? input.days : 30, view);
+            const period = month ? monthShown : { days };
             const rates = await Promise.all(goals.map(async goal => ({
                 goal: goal.name,
                 kind: goal.type === "page" ? `goes on to ${goal.match.page}`
@@ -261,21 +265,32 @@ async function runTool(siteKey, name, input = {}, { siteHost = null } = {}) {
             })));
             if (!page) return { ...period, goals: rates };
             const main = await mainGoalFor(siteKey, page);
-            const trend = main ? await goalWeeks(siteKey, main, { page }) : null;
+            const trend = main ? await goalWeeks(siteKey, main, { page, sinceDay: view?.sinceDay ?? null }) : null;
             return { page, ...period, main_goal: main?.name || null, best_week: trend?.best || null, goals: rates.filter(r => r.visits > 0) };
         }
         case "get_visitor_journeys":
             return siteData.getJourney(siteKey);
         case "get_ux_trends":
-            return siteData.getUxTrends(siteKey, { page: page || "all", weeks: clampInt(input.weeks, 2, 26, 8) });
+            return siteData.getUxTrends(siteKey, { page: page || "all", weeks: clampInt(input.weeks, 2, 26, 8), since: view?.since ?? null });
         case "get_attention": {
-            const { depth_profile, zone_breakdown, sessions, insight, first_impression } = await computeAttentionProfile(siteKey, page);
+            const { depth_profile, zone_breakdown, sessions, insight, first_impression } = await computeAttentionProfile(siteKey, page, view);
             const depth = depth_profile.map(b => ({ depth: b.depth, activity_vs_busiest_band: Math.round(b.weight * 100) / 100 }));
             return { sessions, zone_breakdown, depth_profile: depth, insight, first_impression };
         }
         default:
             throw new Error(`unknown tool ${name}`);
     }
+}
+
+async function runTool(siteKey, name, input = {}, options = {}) {
+    const args = { ...input };
+    // The model sees masked addresses, which can differ from the stored ones.
+    const page = pageArg(args);
+    if (page && /\/:(?:token|email)\b/.test(page)) {
+        const real = (await siteData.getPages(siteKey)).find(p => maskForModel(p.page) === page);
+        if (real) args.page = real.page;
+    }
+    return maskForModel(await lookUp(siteKey, name, args, options));
 }
 
 function cleanHistory(history) {
@@ -302,7 +317,7 @@ function getClient() {
     return defaultClient;
 }
 
-async function askAnalytics({ siteKey, siteName, siteHost, question, history, client = getClient(), model = ASK_MODEL }) {
+async function askAnalytics({ siteKey, siteName, siteHost, question, history, view = null, client = getClient(), model = ASK_MODEL }) {
     if (!client) throw Object.assign(new Error("ANTHROPIC_API_KEY not set"), { code: "AI_UNAVAILABLE" });
 
     const messages = [
@@ -346,7 +361,7 @@ async function askAnalytics({ siteKey, siteName, siteHost, question, history, cl
         const results = await Promise.all(calls.map(async call => {
             toolsUsed.push(call.name);
             try {
-                const data = await runTool(siteKey, call.name, call.input || {}, { siteHost });
+                const data = await runTool(siteKey, call.name, call.input || {}, { siteHost, view });
                 return { type: "tool_result", tool_use_id: call.id, content: JSON.stringify(data) };
             } catch (err) {
                 logger.warn(`ask tool ${call.name} failed:`, err.message);

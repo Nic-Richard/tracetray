@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router";
 import { ApiError, type Account } from "@tracetray/shared";
 import DeleteAccount from "./sections/DeleteAccount";
@@ -9,11 +9,13 @@ import PageTree from "./components/PageTree";
 import BugReport from "./components/BugReport";
 import TrialOffer from "./components/TrialOffer";
 import Icon from "./components/Icon";
+import ScreenBoundary from "./components/ScreenBoundary";
 import PageView from "./sections/PageView";
 import Ask from "./sections/Ask";
-import Setup from "./sections/Setup";
 import Journeys from "./sections/Journeys";
 import Sessions from "./sections/Sessions";
+
+const Setup = lazy(() => import("./sections/Setup"));
 
 function Shell() {
   const { pathname } = useLocation();
@@ -21,7 +23,9 @@ function Shell() {
   const [reporting, setReporting] = useState(false);
   const [params, setParams] = useSearchParams();
   const [notice, setNotice] = useState("");
-  const { account } = useSite();
+  const { account, siteKey, page } = useSite();
+  const main = useRef<HTMLElement>(null);
+  const { hash } = useLocation();
   const api = useApi();
   const chosenPlan = params.get("plan");
   const [offering, setOffering] = useState(!!account.trial_offer && !chosenPlan);
@@ -48,27 +52,34 @@ function Shell() {
   }, []);
 
   useEffect(() => { setSheetOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (hash) return;
+    main.current?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  }, [pathname, siteKey, page, hash]);
 
   return (
     <div className={`shell${onPages ? "" : " no-tree"}`}>
       <Rail onReportBug={() => setReporting(true)} />
       {onPages && <PageTree />}
-      <main className="main">
+      <main className="main" ref={main}>
         {notice && (
           <div className="notice" role="status">
             <span>{notice}</span>
             <button type="button" className="muted-button" onClick={() => setNotice("")} aria-label="Dismiss">Dismiss</button>
           </div>
         )}
+        <ScreenBoundary name={`${siteKey}:${page}:${pathname}`}>
         <Routes>
           <Route path="/" element={<Navigate to={{ pathname: "/pages", search: window.location.search }} replace />} />
           <Route path="/pages/:tab?" element={<PageView onPickPage={() => setSheetOpen(true)} />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/journeys" element={<Journeys />} />
           <Route path="/sessions" element={<Sessions />} />
-          <Route path="/setup" element={<Setup />} />
+          <Route path="/setup" element={<Suspense fallback={<p className="loading">Loading…</p>}><Setup /></Suspense>} />
           <Route path="*" element={<Navigate to="/pages" replace />} />
         </Routes>
+        </ScreenBoundary>
       </main>
       {sheetOpen && (
         <div className="sheet" role="dialog" aria-label="Choose a page">

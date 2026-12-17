@@ -7,6 +7,7 @@ const { resolveSiteKey } = require("../lib/siteAccount");
 const { parseRule, suggestRules, isGroup, MAX_RULES } = require("../lib/pageGroups");
 const { pageMembers, knownPaths, regroupSite } = require("../lib/pageDays");
 const { hasFeature } = require("../lib/limits");
+const { viewFor, daysShown } = require("../lib/planView");
 const logger = require("../lib/logger");
 
 const PREVIEW_ROWS = 10;
@@ -78,7 +79,7 @@ router.get("/api/pages/members", requireAuth(), async (req, res) => {
 
         // The full searchable list is a paid feature; everyone sees the busiest pages.
         const full = hasFeature(found.account, "fullGroupSearch");
-        const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : null;
+        const days = daysShown([7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : null, await viewFor(found.account, found.siteKey));
         const result = await pageMembers(found.siteKey, page, {
             q:      full ? String(req.query.q || "").trim() : "",
             sort:   String(req.query.sort || "sessions"),

@@ -1,21 +1,22 @@
-import { useState } from "react";
 import type React from "react";
-import { goalDrivers, pagePath, percent, visitCount, visitorIntro, type AnalysisResult, type Device } from "@tracetray/shared";
+import { goalDrivers, pagePath, percent, visitCount, visitorIntro, type AnalysisResult } from "@tracetray/shared";
 import { alikeNote, deviceAnalysis, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import TraitBars from "../components/TraitBars";
 import { useAskAbout } from "../lib/askLink";
+import { useDevice } from "../lib/useDevice";
 
 // Whole percentages, like the sentences beside them, unless that would round a few visits down to 0%.
 const rate = (value: number) => percent(value, value > 0 && value < 0.01 ? 1 : 0);
 
 export default function VisitorsTab({ result, page }: { result: AnalysisResult; page: string }) {
-  const [device, setDevice] = useState<Device>("desktop");
+  const [chosen, setDevice] = useDevice();
+  const hasMobile = visitCount(result, "mobile") > 0;
+  const device = hasMobile ? chosen : "desktop";
   const askAbout = useAskAbout();
   const types = visitorTypes(result, device);
   const colors = groupColors(types.map(t => t.key));
   const source = deviceAnalysis(result, device);
-  const hasMobile = visitCount(result, "mobile") > 0;
   const alike = alikeNote(result, device);
   const inactive = inactiveVisits(result, device);
   const drivers = goalDrivers(result, device);
@@ -25,8 +26,8 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
       <div className="tab-intro">
         <p>{visitorIntro(result, device, types.length)}</p>
         <div className="seg" role="group" aria-label="Device">
-          <button type="button" className={device === "desktop" ? "on" : ""} onClick={() => setDevice("desktop")}>Desktop</button>
-          <button type="button" className={device === "mobile" ? "on" : ""} onClick={() => setDevice("mobile")} disabled={!hasMobile}>Mobile</button>
+          <button type="button" className={device === "desktop" ? "on" : ""} aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}>Desktop</button>
+          <button type="button" className={device === "mobile" ? "on" : ""} aria-pressed={device === "mobile"} onClick={() => setDevice("mobile")} disabled={!hasMobile}>Mobile</button>
         </div>
       </div>
       {types.length === 0 ? (

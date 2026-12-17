@@ -78,6 +78,7 @@ function Wins() {
   const api = useApi();
   const { siteKey } = useSite();
   const wins = useLoad(() => api.wins(siteKey), [api, siteKey]);
+  if (wins.error) return <p className="form-error" role="alert">Goal-rate rises didn't load: {wins.error}</p>;
   if (!wins.data?.length) return null;
   return (
     <div className="wins">
@@ -231,6 +232,8 @@ export default function GoalsPanel() {
               : "Counts visits that stay at least this long and scroll, click or tap. For opening or playing something, use a click goal."}</p>}
             {type === "click" && typed && <p className="muted">Type the text exactly as it appears on the button or link; capitals and extra spaces don't matter. It won't match if the wording is different, and the goal will show no matches.</p>}
             {clicks.error && type === "click" && <p className="form-error">{clicks.error}</p>}
+            {forms.error && type === "form" && <p className="form-error">Forms didn't load: {forms.error}</p>}
+            {sections.error && type === "attention" && <p className="form-error">Sections didn't load: {sections.error}</p>}
             {error && <p className="form-error">{error}</p>}
           </form>
         )}

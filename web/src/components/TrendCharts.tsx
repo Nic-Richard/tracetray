@@ -25,7 +25,7 @@ const MEASURES: Measure[] = [
 // A week needs this many visits before its numbers say much.
 export const MIN_WEEK_VISITS = 30;
 
-const weekLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const weekLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
 function MeasureCard({ measure, points, theme }: { measure: Measure; points: UxTrendPoint[]; theme: number }) {
   const series = points.filter(p => typeof p[measure.key] === "number");

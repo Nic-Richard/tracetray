@@ -60,12 +60,14 @@ function formMatches(goal, event) {
 }
 
 // Scroll depth is the bottom of the screen as a share of the page, kept for every visit, so this works on sampled
-// visits too. Visit length is wall-clock time; "engaged" also needs a scroll, click or tap so an idle tab doesn't count.
+// visits too. "Engaged" also needs a scroll, click or tap so an idle tab doesn't count.
 function attentionMatches(goal, session) {
     if (goal.type !== "attention" || !session.end_time) return false;
     const match = goal.match;
     const end = typeof session.end_time === "number" ? session.end_time : Date.parse(session.end_time);
-    const ms = Number(session.summary?.duration_ms) || Math.max(0, end - (Number(session.start_time) || end));
+    // A zero duration is only real when visible_ms was recorded with it.
+    const onScreen = Number(session.summary?.duration_ms);
+    const ms = onScreen || (Number.isFinite(session.visible_ms) ? session.visible_ms : Math.max(0, end - (Number(session.start_time) || end)));
     if (ms < (match.seconds || 0) * 1000) return false;
     const depth = Number(session.max_scroll_depth) || 0;
     if (match.kind === "end") return depth >= match.depth;
@@ -98,7 +100,7 @@ function journeysOf(sessions) {
             journeys.push(current);
         }
         current.push(s);
-        // End times are numbers from the tracker, or ISO text when the cleanup job closed the visit.
+        // End times can be numbers or ISO text.
         const end = typeof s.end_time === "number" ? s.end_time : Date.parse(s.end_time);
         lastActive = Math.max(start, end || start);
     }

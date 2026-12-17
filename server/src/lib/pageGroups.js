@@ -9,7 +9,8 @@ const ID_PATTERNS = [
     /^[0-9a-f]{12,}$/i,
     // Random tokens like nanoid: mixed case with digits, or long enough that no slug looks like one.
     /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9_-]{10,}$/,
-    /^(?=(?:.*\d){3})[A-Za-z0-9]{16,}$/
+    /^(?=(?:.*\d){3})[A-Za-z0-9]{16,}$/,
+    /^:(?:token|email)$/
 ];
 
 function isIdSegment(segment) {

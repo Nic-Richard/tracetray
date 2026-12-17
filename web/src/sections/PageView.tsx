@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type React from "react";
 import { Link, NavLink, useLocation, useParams } from "react-router";
 import { MIN_ANALYSIS_VISITS as MIN_SESSIONS, analysisPeriod, compactNumber, isPageGroup, pageLabel, pagePath, percent, timeAgo, type AnalysisResult, type Stats, type Timeseries } from "@tracetray/shared";
@@ -13,12 +13,13 @@ import WhoVisits from "../components/WhoVisits";
 import TrafficPanel from "../components/TrafficPanel";
 import SummaryPanel from "../components/SummaryPanel";
 import Icon from "../components/Icon";
-import VisitorsTab from "../tabs/VisitorsTab";
-import AttentionTab from "../tabs/AttentionTab";
 import ClicksTab from "../tabs/ClicksTab";
-import TrendsTab from "../tabs/TrendsTab";
-import DetailsTab from "../tabs/DetailsTab";
 import GoalLine from "../components/GoalLine";
+
+const VisitorsTab = lazy(() => import("../tabs/VisitorsTab"));
+const AttentionTab = lazy(() => import("../tabs/AttentionTab"));
+const TrendsTab = lazy(() => import("../tabs/TrendsTab"));
+const DetailsTab = lazy(() => import("../tabs/DetailsTab"));
 
 const TABS = [
   { key: "", label: "Overview" },
@@ -70,6 +71,7 @@ function GroupingNudge({ page }: { page: string }) {
   const [dismissed, setDismissed] = useState(() => readSession(dismissKey) === "1");
   const groups = useLoad(() => api.pageGroups(siteKey), [api, siteKey]);
   const match = isPageGroup(page) ? undefined : groups.data?.suggestions.find(s => matchesPattern(pagePath(page), s.pattern));
+  if (groups.error && !dismissed && !isPageGroup(page)) return <p className="page-status error" role="status" style={{ padding: 0 }}>Grouping suggestions didn't load: {groups.error}</p>;
   if (!match || dismissed) return null;
   return (
     <div className="nudge">
@@ -114,8 +116,8 @@ function DevicePanel({ timeseries, result }: { timeseries: Timeseries; result: A
   );
 }
 
-function Overview({ page, stats, timeseries, groupSize, onRefresh, refreshing }: {
-  page: string; stats: Stats; timeseries: Timeseries | null; groupSize?: number; onRefresh: () => void; refreshing: boolean;
+function Overview({ page, stats, timeseries, timeseriesError, groupSize, onRefresh, refreshing }: {
+  page: string; stats: Stats; timeseries: Timeseries | null; timeseriesError: string; groupSize?: number; onRefresh: () => void; refreshing: boolean;
 }) {
   const result = stats.last_analysis;
   const group = isPageGroup(page);
@@ -136,7 +138,7 @@ function Overview({ page, stats, timeseries, groupSize, onRefresh, refreshing }:
       <GroupingNudge page={page} />
       <div className="split">
         <div className="split-stack">
-          {group ? <GroupPages page={page} groupSize={groupSize || 0} /> : timeseries ? <TrafficPanel timeseries={timeseries} /> : <section className="panel"><p className="empty">Loading visits…</p></section>}
+          {group ? <GroupPages key={page} page={page} groupSize={groupSize || 0} /> : timeseries ? <TrafficPanel timeseries={timeseries} /> : <section className="panel"><p className="empty">{timeseriesError ? `Visits by day didn't load: ${timeseriesError}` : "Loading visits…"}</p></section>}
           {result && <SummaryPanel key={`${result.site_key}:${page}`} result={result} page={page} />}
         </div>
         {result ? <WhoVisits result={result} page={page} /> : (
@@ -175,8 +177,14 @@ function MoreMenu({ onRefreshAll, onReset, busy }: { onRefreshAll: () => void; o
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      ref.current?.querySelector("button")?.focus();
+    };
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", escape); };
   }, [open]);
   return (
     <div className="more" ref={ref}>
@@ -193,17 +201,31 @@ function MoreMenu({ onRefreshAll, onReset, busy }: { onRefreshAll: () => void; o
 
 export default function PageView({ onPickPage }: { onPickPage: () => void }) {
   const api = useApi();
-  const { siteKey, page, pages, reloadPages } = useSite();
+  const { siteKey, page, pages, pagesError, reloadPages } = useSite();
   const { tab = "" } = useParams();
   const { search } = useLocation();
-  const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null);
+  const here = `${siteKey}:${page}`;
+  const [message, setMessage] = useState<{ here: string; text: string; error?: boolean } | null>(null);
+  const setStatus = (next: { text: string; error?: boolean }) => setMessage({ here, ...next });
+  const status = message?.here === here ? message : null;
   const [refreshing, setRefreshing] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const confirmReset = confirming === here;
+  useEffect(() => { setConfirming(null); setMessage(null); }, [here]);
 
   const locked = !!pages?.find(p => p.page === page)?.locked;
   const stats = useLoad(() => (page && !locked ? api.stats(siteKey, page) : null), [api, siteKey, page, locked]);
   const timeseries = useLoad(() => (page && !locked ? api.timeseries(siteKey, page, 30) : null), [api, siteKey, page, locked]);
 
+  if (!pages && pagesError) {
+    return (
+      <div className="placeholder-section">
+        <h1>Your pages didn't load</h1>
+        <p>{pagesError}</p>
+        <p><button type="button" className="btn primary" onClick={reloadPages}>Try again</button></p>
+      </div>
+    );
+  }
   if (!pages) return <p className="loading">Loading…</p>;
   if (!page) {
     return (
@@ -266,8 +288,10 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
     try {
       const result = await api.resetPage(siteKey, page);
       setStatus({ text: `Cleared ${result.deleted_sessions.toLocaleString()} visits from ${label}. New visits start a fresh history.` });
-      setConfirmReset(false);
+      setConfirming(null);
       reloadPages();
+      stats.reload();
+      timeseries.reload();
     } catch (err) {
       setStatus({ text: err instanceof Error ? err.message : "The history wasn't cleared.", error: true });
     } finally {
@@ -290,7 +314,7 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
             {label !== path && <code>{path}</code>}
             {!locked && <div className="page-actions">
               {lastRun && <span className="ask-note">Analyzed {timeAgo(lastRun)}</span>}
-              <MoreMenu onRefreshAll={refreshAll} onReset={() => setConfirmReset(true)} busy={refreshing} />
+              <MoreMenu onRefreshAll={refreshAll} onReset={() => setConfirming(here)} busy={refreshing} />
               <button type="button" className="btn primary" onClick={refresh} disabled={refreshing}>{refreshing ? "Analyzing…" : "Refresh analysis"}</button>
             </div>}
           </div>
@@ -299,11 +323,11 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
               <p>Clear every visit and analysis recorded for {label}? Do this after a redesign so old behaviour doesn't mix with new. It can't be undone.</p>
               <div className="site-actions">
                 <button type="button" className="btn danger" onClick={resetHistory} disabled={refreshing}>Clear history</button>
-                <button type="button" className="btn" onClick={() => setConfirmReset(false)} disabled={refreshing}>Keep it</button>
+                <button type="button" className="btn" onClick={() => setConfirming(null)} disabled={refreshing}>Keep it</button>
               </div>
             </div>
           )}
-          <p className="page-sub">{subline(timeseries.data, summary?.pages_in_group) || `${compactNumber(summary?.sessions || 0)} visit${summary?.sessions === 1 ? "" : "s"} so far.`}</p>
+          <p className="page-sub">{subline(timeseries.data, summary?.pages_in_group) || (timeseries.error ? `Visits for the last 30 days didn't load: ${timeseries.error}` : locked ? `${compactNumber(summary?.sessions || 0)} visit${summary?.sessions === 1 ? "" : "s"} in the last 30 days.` : "Counting visits…")}</p>
           {page && !locked && <GoalLine key={page} page={page} />}
           {status && <p className={`page-status${status.error ? " error" : ""}`} role="status">{status.text}</p>}
           <nav className="tabs" aria-label="Page views">
@@ -317,23 +341,26 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
       </header>
       <div className="frame">
         {locked && <LockedPage />}
-        {stats.error && <p className="page-status error">{stats.error}</p>}
+        {stats.error && <p className="page-status error" role="alert">This page's numbers didn't load: {stats.error}. <button type="button" className="link-button" onClick={stats.reload}>Try again</button></p>}
         {!locked && !stats.data && !stats.error && <p className="loading">Loading…</p>}
         {stats.data && tab === "" && (
-          <Overview page={page} stats={stats.data} timeseries={timeseries.data} groupSize={summary?.pages_in_group} onRefresh={refresh} refreshing={refreshing} />
+          <Overview page={page} stats={stats.data} timeseries={timeseries.data} timeseriesError={timeseries.error} groupSize={summary?.pages_in_group} onRefresh={refresh} refreshing={refreshing} />
         )}
         {stats.data && (tab === "visitors" || tab === "details") && !stats.data.last_analysis && (
           <div className="content"><section className="panel"><div className="empty"><b>No visitor groups yet</b><p>{readiness(stats.data)}</p></div></section></div>
         )}
+        <Suspense fallback={<p className="loading">Loading…</p>}>
         {stats.data?.last_analysis && tab === "visitors" && <VisitorsTab result={stats.data.last_analysis} page={page} />}
         {stats.data?.last_analysis && tab === "details" && <DetailsTab result={stats.data.last_analysis} />}
         {stats.data && (tab === "attention" || tab === "clicks") && (
           <div className="merged-tabs">
+            {tab === "clicks" && <ClicksTab clicks={stats.data.click_summary} page={page} />}
             <AttentionTab page={page} result={stats.data.last_analysis} />
-            <ClicksTab clicks={stats.data.click_summary} page={page} />
+            {tab !== "clicks" && <ClicksTab clicks={stats.data.click_summary} page={page} />}
           </div>
         )}
         {stats.data && tab === "trends" && <TrendsTab page={page} />}
+        </Suspense>
       </div>
     </>
   );

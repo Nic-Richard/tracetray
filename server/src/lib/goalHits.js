@@ -44,7 +44,7 @@ async function markBatch(site, session, events, isNew) {
     }
 }
 
-const ATTENTION_FIELDS = { _id: 0, session_id: 1, page: 1, page_path: 1, device_type: 1, start_time: 1, end_time: 1, max_scroll_depth: 1, summary: 1 };
+const ATTENTION_FIELDS = { _id: 0, session_id: 1, page: 1, page_path: 1, device_type: 1, start_time: 1, end_time: 1, max_scroll_depth: 1, summary: 1, visible_ms: 1 };
 
 // Attention goals are checked once a visit has ended, from what it stored. `goals` is optional: the cleanup job
 // closing an abandoned visit doesn't have them to hand.
@@ -176,9 +176,10 @@ async function mainGoalFor(siteKey, page) {
 }
 
 // Weekly goal rates (weeks start Monday, UTC) for the last `weeks` weeks, and the best full week with enough visits.
-async function goalWeeks(siteKey, goal, { page = null, weeks = 12, now = Date.now() } = {}) {
+async function goalWeeks(siteKey, goal, { page = null, weeks = 12, sinceDay = null, now = Date.now() } = {}) {
     const today = new Date(now);
     const monday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()) - ((today.getUTCDay() + 6) % 7) * DAY_MS;
+    if (sinceDay) weeks = Math.min(weeks, Math.floor((monday - Date.parse(`${sinceDay}T00:00:00Z`)) / (7 * DAY_MS)) + 1);
     const first = monday - (weeks - 1) * 7 * DAY_MS;
     const rows = await PageDay.find(
         { site_key: siteKey, day: { $gte: new Date(first).toISOString().slice(0, 10) }, ...(page ? { page } : {}) },

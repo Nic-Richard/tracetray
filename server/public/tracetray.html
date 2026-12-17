@@ -277,7 +277,7 @@ footer span { margin-left: auto; }
       <div class="compare">
         <div><h3>Pageview analytics</h3><p>Traffic, sources and exits. Not what happens on the page.</p></div>
         <div><h3>Heatmaps and recordings</h3><p>Where people clicked, one visit at a time. They copy the page as it's shown, so sensitive details can end up in recordings, and ad blockers often stop them.</p></div>
-        <div class="us"><h3>TraceTray</h3><p>Who your visitors are by behaviour and what each group needs. It never records what visitors see or type, and stores nothing on their devices.</p></div>
+        <div class="us"><h3>TraceTray</h3><p>Who your visitors are by behaviour and what each group needs. It doesn't record screens, keystrokes or form fields, and stores nothing on their devices.</p></div>
       </div>
     </div>
   </section>
@@ -403,7 +403,7 @@ footer span { margin-left: auto; }
       <div class="section-head"><h2>Private by design</h2></div>
       <div class="extras-grid three">
         <div><h3>No cookies or device storage</h3><p>Visits are grouped with an ID that changes daily, and the IP address is never stored.</p></div>
-        <div><h3>Never records what visitors see</h3><p>No screen recordings, page content, keystrokes or form input from visits.</p></div>
+        <div><h3>No recordings</h3><p>No screen recordings, keystrokes or form-field contents. Just short labels of the links and buttons people click.</p></div>
         <div><h3>Your data stays yours</h3><p>Not sold, not shared and not used for ads.</p></div>
       </div>
       <p class="privacy-link"><a href="/collects">See exactly what TraceTray collects</a></p>
@@ -414,7 +414,7 @@ footer span { margin-left: auto; }
     <div class="wrap">
       <div class="section-head"><h2>Light on your site</h2></div>
       <div class="extras-grid three">
-        <div><h3>About 5 KB</h3><p>Smaller than most images. Loads after your page does.</p></div>
+        <div><h3>About 10 KB</h3><p>Smaller than most images. Loads after your page does.</p></div>
         <div><h3>No workarounds needed</h3><p>No proxy, tag manager or server-side setup to keep data coming in.</p></div>
         <div><h3>Works with single-page apps</h3><p>Route changes in React, Vue, Next.js and other SPAs are tracked&nbsp;automatically.</p></div>
       </div>
@@ -472,8 +472,8 @@ footer span { margin-left: auto; }
       <h2>Questions</h2>
       <div>
         <details open><summary>How is this different from other analytics?</summary><p>Pageview tools count visits. Heatmaps and recordings show where people clicked. TraceTray compares every visit, groups visitors by behaviour and tells you what each group needs, with no proxy or server setup to keep data flowing.</p></details>
-        <details><summary>What does the tracker collect?</summary><p>Cursor movement, pauses, clicks, taps, scrolling, page depth, timing and the text of clicked elements. Never keystrokes, form values, screenshots or video. It sets no cookies and stores nothing on the visitor's device; visits are grouped with an identifier that changes daily and never stores the IP address.</p></details>
-        <details><summary>Do I need a cookie banner for TraceTray?</summary><p>TraceTray sets no cookies and stores nothing on visitors' devices, which is what EU and UK cookie rules cover. Whether your site needs consent overall depends on your other tools and where your visitors are, so check with your own adviser.</p></details>
+        <details><summary>What does the tracker collect?</summary><p>Cursor movement, pauses, clicks, taps, scrolling, page depth, timing and short labels of clicked links and buttons. No keystrokes, form values, screenshots or video. It sets no cookies and stores nothing on the visitor's device; visits are grouped with an identifier that changes daily and never stores the IP address.</p></details>
+        <details><summary>Do I need a cookie banner for TraceTray?</summary><p>Maybe. TraceTray sets no cookies and keeps no visitor ID in the browser, but EU and UK rules can also cover reading interaction data from a device. Depending on where your visitors are, you may need a notice, a way to opt out or consent, so check with your own adviser.</p></details>
         <details><summary>Who is it for?</summary><p>Site owners, marketers, UX designers and product teams who want to improve user experience and conversions: stores, SaaS sites, portfolios and blogs, including teams that can't use recording tools, like health, finance, legal and education sites. No analytics background needed.</p></details>
         <details><summary>How does the free trial work?</summary><p>Every paid plan starts with 30 days free, once per account. Cancel anytime during the trial and you won't be charged. <a href="/pricing">Compare plans</a> to see what each one includes.</p></details>
         <details><summary>How many visits do I need?</summary><p>Fewer than you'd think. Groups appear once a page has a modest number of active visits, and each analysis shows how many it used.</p></details>
@@ -632,7 +632,7 @@ async function startTraceTrayTracker() {
   }
   window.TraceTray = { endpoint: `${window.location.origin}/collect`, key: siteKey };
   const script = document.createElement("script");
-  script.src = "/client/tracker.js?v=20261016-1";
+  script.src = "/client/tracker.js?v=20261217-1";
   script.async = true;
   document.head.appendChild(script);
 }
