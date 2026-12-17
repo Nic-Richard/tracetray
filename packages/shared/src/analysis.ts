@@ -224,15 +224,20 @@ const MEASURES: Record<string, { label: string; format: (value: number) => strin
   avg_attention_pause_ms: { label: "Typical scroll pause", format: seconds }
 };
 
+// Every measure shares one scale: how many doublings or halvings it is from the page's average, up to two.
+const TRAIT_DOUBLINGS = 2;
+export const TRAIT_SCALE = "The middle is the page average. The ends are a quarter of it and four times it.";
+
 export function traitRows(traits: Trait[]) {
   return traits.filter(trait => MEASURES[trait.feature] && Number.isFinite(trait.value) && Number.isFinite(trait.page_average) && trait.value >= 0 && trait.page_average >= 0)
     .map(trait => {
       const measure = MEASURES[trait.feature];
-      const top = Math.max(trait.value, trait.page_average) * 1.15 || 1;
+      const ratio = trait.page_average ? trait.value / trait.page_average : trait.value ? Infinity : 1;
+      const position = Math.min(1, Math.max(0, 0.5 + Math.log2(ratio) / (2 * TRAIT_DOUBLINGS)));
       return {
         feature: trait.feature, label: measure.label, description: trait.description,
         value: measure.format(trait.value), average: measure.format(trait.page_average),
-        valuePosition: trait.value / top, averagePosition: trait.page_average / top
+        valuePosition: position, averagePosition: 0.5, barStart: Math.min(0.5, position), barWidth: Math.abs(position - 0.5)
       };
     });
 }

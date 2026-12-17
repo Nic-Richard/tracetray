@@ -61,11 +61,11 @@ export function SiteProvider({ account, children }: { account: Account; children
 
   const setSite = useCallback((key: string) => {
     writeStorage("tt-site", key);
-    setParams(prev => { const next = new URLSearchParams(prev); next.set("site", key); next.delete("page"); return next; });
+    setParams(prev => { const next = new URLSearchParams(prev); next.set("site", key); next.delete("page"); next.delete("member"); return next; });
   }, [setParams]);
 
   const setPage = useCallback((value: string) => {
-    setParams(prev => { const next = new URLSearchParams(prev); next.set("site", siteKey); next.set("page", value); return next; });
+    setParams(prev => { const next = new URLSearchParams(prev); next.set("site", siteKey); next.set("page", value); next.delete("member"); return next; });
   }, [setParams, siteKey]);
 
   const togglePin = useCallback((value: string) => {

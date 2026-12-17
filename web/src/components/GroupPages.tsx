@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
-import { compactNumber, pageLabel, type GroupMember, type MemberSort } from "@tracetray/shared";
+import { useSearchParams } from "react-router";
+import { compactNumber, pageLabel, pagePath, type GroupMember, type MemberSort } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { heatColor } from "../lib/heat";
 import Icon from "./Icon";
 
 const PAGE_SIZE = 25;
+
+function nameInGroup(group: string, path: string): string {
+  const pattern = pagePath(group).split("/");
+  const varies = pattern.findIndex(part => part.startsWith(":"));
+  return (varies < 0 ? "" : path.split("/").slice(varies).join("/")) || path;
+}
 type Days = 7 | 30 | null;
 
 export default function GroupPages({ page, groupSize }: { page: string; groupSize: number }) {
@@ -13,14 +20,22 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
   const { siteKey } = useSite();
   const [days, setDays] = useState<Days>(30);
   const [sort, setSort] = useState<MemberSort>("sessions");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const [params, setParams] = useSearchParams();
+  const member = params.get("member");
+  const [query, setQuery] = useState(member ?? "");
+  const [search, setSearch] = useState(member ?? "");
   const [rows, setRows] = useState<GroupMember[]>([]);
   const [total, setTotal] = useState(0);
   const [limited, setLimited] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [moreError, setMoreError] = useState("");
+
+  useEffect(() => { setQuery(member ?? ""); setSearch(member ?? ""); }, [member]);
+
+  function showAll() {
+    setParams(prev => { const next = new URLSearchParams(prev); next.delete("member"); return next; }, { replace: true });
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(query.trim()), 300);
@@ -53,6 +68,7 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
     <section className="panel">
       <div className="panel-head">
         <h2>Pages in this group</h2>
+        {member && <button type="button" className="link-button" onClick={showAll}>Show all</button>}
         <div className="end">
           {!limited && (
             <label className="search">
@@ -62,7 +78,7 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
           )}
           <div className="seg" role="group" aria-label="Time range">
             {([7, 30, null] as Days[]).map(value => (
-              <button key={String(value)} type="button" className={days === value ? "on" : ""} onClick={() => setDays(value)}>
+              <button key={String(value)} type="button" className={days === value ? "on" : ""} aria-pressed={days === value} onClick={() => setDays(value)}>
                 {value ? `${value} days` : "All"}
               </button>
             ))}
@@ -70,10 +86,10 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
         </div>
       </div>
       {error ? <p className="empty">{error}</p> : (
-        <table>
+        <table className="group-table">
           <thead>
             <tr>
-              <th>Page</th>
+              <th className="page-head">Page</th>
               <th className="right">{sortButton("sessions", "Visits")}</th>
               <th className="right hide-sm">{sortButton("clicks", "Clicks and taps")}</th>
               <th className="right hide-sm">Desktop</th>
@@ -81,9 +97,9 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
           </thead>
           <tbody>
             {rows.map(row => (
-              <tr key={row.path}>
-                <td className="page-cell"><span className="cell-page"><i style={{ background: heatColor(row.sessions, max) }} /><span title={row.path}>{row.path}</span></span></td>
-                <td className="right num"><span className="cell-bar"><i style={{ width: `${Math.max(4, (row.sessions / max) * 90)}px` }} />{row.sessions.toLocaleString()}</span></td>
+              <tr key={row.path} className={row.path === member ? "picked" : ""}>
+                <td className="page-cell"><span className="cell-page"><i style={{ background: heatColor(row.sessions, max) }} /><span title={row.path}>{nameInGroup(page, row.path)}</span></span></td>
+                <td className="right num"><span className="cell-bar"><i style={{ width: `${Math.max(4, (row.sessions / max) * 48)}px` }} />{row.sessions.toLocaleString()}</span></td>
                 <td className="right num hide-sm">{row.clicks.toLocaleString()}</td>
                 <td className="right num hide-sm">{row.sessions ? `${Math.round((row.desktop / row.sessions) * 100)}%` : "–"}</td>
               </tr>

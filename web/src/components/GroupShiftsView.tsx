@@ -3,7 +3,7 @@ import { groupColorSlots, measureName, percent, shiftSentences, type Device, typ
 import GroupMap from "./GroupMap";
 
 const W = 640, H = 200;
-const HUES = ["--d1", "--d2", "--d3", "--d4", "--d5", "--d6", "--d-neutral"];
+const HUES = ["--d1", "--d2", "--d3", "--d4", "--d5", "--d-neutral"];
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
 function Stream({ shifts, hues }: { shifts: DeviceShifts; hues: string[] }) {
@@ -117,7 +117,7 @@ export default function GroupShiftsView({ shifts }: { shifts: GroupShifts }) {
   return (
     <section className="panel shifts">
       <div className="panel-head"><h2>How the groups changed</h2>
-        {devices.length > 1 && <div className="end"><div className="seg" role="group" aria-label="Device">{devices.map(d => <button key={d} type="button" className={d === device ? "on" : ""} onClick={() => setPicked(d)}>{d === "desktop" ? "Desktop" : "Mobile"}</button>)}</div></div>}
+        {devices.length > 1 && <div className="end"><div className="seg" role="group" aria-label="Device">{devices.map(d => <button key={d} type="button" className={d === device ? "on" : ""} aria-pressed={d === device} onClick={() => setPicked(d)}>{d === "desktop" ? "Desktop" : "Mobile"}</button>)}</div></div>}
       </div>
       <div className="panel-body">
         {current.map?.frames.length === current.bins.length && <GroupMap key={device} shifts={current} map={current.map} hues={hues} device={device} arrows={arrows} changes={shifts.changes} />}

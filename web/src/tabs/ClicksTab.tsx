@@ -53,7 +53,7 @@ export default function ClicksTab({ clicks, page }: { clicks: ClickCount[]; page
         {clicks.length === 0 ? (
           <p className="empty">No clicks recorded on this page yet. Only links and buttons with a label are listed.</p>
         ) : (
-          <ol className="click-list with-goal" style={{ "--fill": "var(--d3)" } as React.CSSProperties}>
+          <ol className="click-list with-goal" style={{ "--fill": "var(--d1)" } as React.CSSProperties}>
             {clicks.map(click => {
               const key = `${click.tag}:${click.href || click.text}`;
               const goal = goals.data ? existingGoal(goals.data.goals, click) : null;

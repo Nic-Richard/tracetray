@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { COMPARISON_ROWS, COMPARISON_MIN_VISITS, COMPARISON_WAITING, COMPARISON_TRAFFIC_NOTE, comparisonStatus, comparisonGoalSummary, comparisonGroupScope, comparisonPeriods, comparisonRate, comparisonVerdict, percent } from "@tracetray/shared";
+import { COMPARISON_ROWS, COMPARISON_MIN_VISITS, COMPARISON_WAITING, COMPARISON_TRAFFIC_NOTE, comparisonStatus, comparisonGoalSummary, comparisonGroupScope, comparisonPeriods, comparisonRate, comparisonChange, percent } from "@tracetray/shared";
 import { useApi } from "../lib/api";
 import { useLoad } from "../lib/useLoad";
 import { useTheme } from "../lib/theme";
@@ -81,20 +81,11 @@ export default function ChangeComparison({ site, page, day, change, linked }: { 
         const b = before[measure.key],
           a = after[measure.key];
         if (b === null || a === null) return null;
-        const verdict = judged ? comparisonVerdict(measure, b, a) : null;
-        const delta = b ? `${a >= b ? "+" : ""}${Math.round(((a - b) / b) * 100)}%` : "No relative change available";
         return row(
           measure.label,
           measure.format(b),
           measure.format(a),
-          verdict === "same"
-            ? "Little change"
-            : verdict === "better"
-              ? "Rose"
-              : verdict === "worse"
-                ? "Fell"
-                : delta,
-          verdict,
+          comparisonChange(measure, b, a),
         );
       })}
       {goal?.verdict === "unclear" ? (
@@ -103,10 +94,9 @@ export default function ChangeComparison({ site, page, day, change, linked }: { 
         </Text>
       ) : null}
       <Text style={styles.muted}>
-        Scroll depth and clicks don't get a verdict because either direction can be good: shallower scrolling or fewer
-        clicks can mean people find what they need sooner, or that they give up earlier.
+        Only the goal gets a verdict. The other rows show what changed without testing whether it's more than chance,
+        and less scrolling or clicking can be good or bad.
       </Text>
-      <Text style={styles.muted}>Other measures show observed changes only; their labels don't include a statistical uncertainty test.</Text>
       {!judged ? (
         <Text style={styles.muted}>
           Fewer than {COMPARISON_MIN_VISITS} visits on one side, so these differences could easily be chance. They get

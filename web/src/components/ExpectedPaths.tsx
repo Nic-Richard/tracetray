@@ -9,19 +9,38 @@ function Funnel({ path, onRemoved }: { path: PathFunnel; onRemoved: () => void }
   const api = useApi();
   const { siteKey } = useSite();
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState("");
   const first = path.steps[0]?.all || 0;
 
   async function remove() {
-    setBusy(true);
-    try { await api.removePath(siteKey, path.id); onRemoved(); } finally { setBusy(false); }
+    setBusy(true); setError("");
+    try {
+      await api.removePath(siteKey, path.id);
+      onRemoved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The funnel wasn't removed");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <div className="funnel">
       <div className="funnel-head">
         <b>{path.name}</b>
-        <button type="button" className="link-button danger" onClick={remove} disabled={busy}>Remove</button>
+        {!confirming && <button type="button" className="link-button danger" onClick={() => setConfirming(true)}>Remove</button>}
       </div>
+      {confirming && (
+        <div className="confirm">
+          <p>Remove the {path.name} funnel? The visits stay, so you can build it again.</p>
+          <div className="site-actions">
+            <button type="button" className="btn danger" onClick={remove} disabled={busy}>Remove funnel</button>
+            <button type="button" className="btn" onClick={() => setConfirming(false)} disabled={busy} autoFocus>Keep it</button>
+          </div>
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </div>
+      )}
       {first === 0 ? <p className="muted">No journeys have reached the first step in the last {path.days} days.</p> : (
         <ol className="funnel-steps">
           {path.steps.map((step, i) => {
@@ -78,7 +97,7 @@ export default function ExpectedPaths() {
   const paths = list.data?.paths || [];
   const full = list.data ? paths.length >= list.data.cap : false;
   return (
-    <section className="panel" style={{ "--fill": "var(--d6)" } as React.CSSProperties}>
+    <section className="panel" style={{ "--fill": "var(--d1)" } as React.CSSProperties}>
       <div className="panel-head"><h2>Funnels</h2><div className="end"><span className="ask-note">Journeys in the last 30 days</span></div></div>
       <div className="panel-body setup-copy">
         <p>Pick the pages you expect visitors to go through, in order. Each step shows how many journeys got that far; other pages visited along the way don't count against them.</p>

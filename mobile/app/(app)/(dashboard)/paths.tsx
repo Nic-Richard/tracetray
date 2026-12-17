@@ -66,7 +66,7 @@ function Funnel({ path, busy, remove }: { path: PathFunnel; busy: boolean; remov
                   width: `${(stats.fromStart || 0) * 100}%`,
                   height: 8,
                   borderRadius: 4,
-                  backgroundColor: colors.groups[5],
+                  backgroundColor: colors.groups[0],
                 }}
               />
             </View>

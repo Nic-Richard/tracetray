@@ -89,17 +89,19 @@ test("trait units and marker positions compare against the same scale", () => {
   ]);
   assert.equal(traits[0].value, "6.0");
   assert.equal(traits[0].average, "3.0");
-  assert.ok(Math.abs(traits[0].valuePosition - 1 / 1.15) < 1e-12);
-  assert.equal(traits[0].averagePosition, traits[0].valuePosition / 2);
+  assert.equal(traits[0].valuePosition, 0.75);
+  assert.deepEqual([traits[1].barStart, traits[1].barWidth], [0.25, 0.25]);
+  for (const trait of traits) assert.equal(trait.averagePosition, 0.5);
   assert.equal(traits[1].value, "1.5 s");
   assert.equal(traits[2].value, "100%");
-  assert.equal(traits[3].valuePosition, 0);
+  assert.equal(traits[2].valuePosition, 1);
+  assert.equal(traits[3].barWidth, 0);
   for (const value of [NaN, Infinity, -1]) assert.deepEqual(traitRows([{ feature: "click_rate", value, page_average: 0 }]), []);
   assert.deepEqual(traitRows([{ feature: "unknown", value: 1, page_average: 1 }]), []);
 });
 
 test("group colours stay stable and conflicting preferences get separate slots", () => {
-  assert.deepEqual(groupColorSlots(["deep_readers", "skimmers", "typical"]), [0, 1, 6]);
+  assert.deepEqual(groupColorSlots(["deep_readers", "skimmers", "typical"]), [0, 1, 5]);
   const slots = groupColorSlots(["deep_readers", "methodical", "m_readers", "unknown", undefined]);
   assert.equal(new Set(slots).size, slots.length);
   assert.deepEqual(groupColorSlots(["quick_deciders"]), [1]);

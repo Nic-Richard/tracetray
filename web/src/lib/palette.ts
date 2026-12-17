@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { groupColorSlots } from "@tracetray/shared";
 
-const HUES = ["--d1", "--d2", "--d3", "--d4", "--d5", "--d6", "--d-neutral"];
+const HUES = ["--d1", "--d2", "--d3", "--d4", "--d5", "--d-neutral"];
 
 /** Colours for one page's groups, in display order; two groups on a page never share a colour. */
 export function groupColors(keys: (string | undefined)[]): string[] {

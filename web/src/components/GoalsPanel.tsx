@@ -178,10 +178,10 @@ export default function GoalsPanel() {
         {list.data && !full && (
           <form className="goal-form" onSubmit={add}>
             <div className="seg" role="group" aria-label="Kind of goal">
-              <button type="button" className={type === "page" ? "on" : ""} onClick={() => setType("page")}>Goes on to a page</button>
-              <button type="button" className={type === "click" ? "on" : ""} onClick={() => setType("click")}>Clicks a button or link</button>
-              <button type="button" className={type === "attention" ? "on" : ""} onClick={() => setType("attention")}>Reads the page</button>
-              <button type="button" className={type === "form" ? "on" : ""} onClick={() => setType("form")} disabled={!list.data.form_goals} title={list.data.form_goals ? undefined : "Included with Ultra"}>Sends a form{list.data.form_goals ? "" : " (Ultra)"}</button>
+              <button type="button" className={type === "page" ? "on" : ""} aria-pressed={type === "page"} onClick={() => setType("page")}>Goes on to a page</button>
+              <button type="button" className={type === "click" ? "on" : ""} aria-pressed={type === "click"} onClick={() => setType("click")}>Clicks a button or link</button>
+              <button type="button" className={type === "attention" ? "on" : ""} aria-pressed={type === "attention"} onClick={() => setType("attention")}>Reads the page</button>
+              <button type="button" className={type === "form" ? "on" : ""} aria-pressed={type === "form"} onClick={() => setType("form")} disabled={!list.data.form_goals} title={list.data.form_goals ? undefined : "Included with Ultra"}>Sends a form{list.data.form_goals ? "" : " (Ultra)"}</button>
             </div>
             <div className="inline-form">
               {type === "click" ? (

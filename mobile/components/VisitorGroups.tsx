@@ -116,7 +116,7 @@ export default function VisitorGroups({ result }: { result: AnalysisResult }) {
             <View key={type.id} style={[styles.panel, { borderLeftWidth: 4, borderLeftColor: color, gap: 14 }]}>
               <View style={styles.row}>
                 <Text style={[styles.heading, { flex: 1 }]}>{type.headline}</Text>
-                <Text style={[styles.number, { color }]}>{percent(type.share)}</Text>
+                <Text style={styles.number}>{percent(type.share)}</Text>
               </View>
               <Text style={styles.muted}>
                 {type.sessions.toLocaleString()} visits · of {device} visits

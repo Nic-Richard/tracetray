@@ -1,5 +1,5 @@
 import type React from "react";
-import { percent, type AnalysisResult, type AttentionProfile, type SectionAttention } from "@tracetray/shared";
+import { countOf, percent, type AnalysisResult, type AttentionProfile, type SectionAttention } from "@tracetray/shared";
 import PagePicture from "./PagePicture";
 import AnalysisScope from "./AnalysisScope";
 
@@ -9,7 +9,7 @@ export function SampleScope({ data, device }: { data: AttentionProfile; device: 
   const dates = sample.from && sample.to ? `${sample.from.slice(0, 10)} to ${sample.to.slice(0, 10)} (UTC)` : "dates not saved";
   return (
     <details className="note analysis-scope">
-      <summary>{sample.visits.toLocaleString()} {device} visits · {dates} · Scope and exclusions</summary>
+      <summary>{countOf(sample.visits, `${device} visit`)} · {dates} · Scope and exclusions</summary>
       <p>{`Latest ${sample.limit.toLocaleString()} eligible completed visits at most; unfinished visits, trimmed events and visits without full detail are excluded. ${device === "desktop" ? "Only visits with recorded cursor movement are selected; each measure uses visits with the required events." : `${(data.phone_reading?.visits || 0).toLocaleString()} visits with recorded scroll pauses contribute to the shading.`}`}</p>
     </details>
   );
@@ -31,7 +31,7 @@ function SectionFacts({ parts }: { parts: SectionAttention }) {
             {compared && <td className="num">{s.goal ? `${s.goal.reached} / ${s.goal.missed} s` : "–"}</td>}</tr>
         ))}</tbody>
       </table>
-      <p className="muted">From {parts.visits.toLocaleString()} visits. On screen is the typical time a section was in view for visits that reached it; came back counts visits that scrolled away and returned.</p>
+      <p className="muted">From {countOf(parts.visits, "visit")}. On screen is the typical time a section was in view for visits that reached it; came back counts visits that scrolled away and returned.</p>
     </div>
   );
 }

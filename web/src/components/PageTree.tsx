@@ -1,45 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { compactNumber, isPageGroup, pageLabel, pagePath, type GroupMember, type PageSummary } from "@tracetray/shared";
+import { compactNumber, countOf, isPageGroup, pageLabel, pagePath, type GroupMember, type PageSummary } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { heatColor } from "../lib/heat";
 import Icon from "./Icon";
+import SiteMenu from "./SiteMenu";
 
 const PREVIEW = 3;
-
-function SiteMenu({ onClose }: { onClose: () => void }) {
-  const { sites, siteKey, setSite } = useSite();
-  const navigate = useNavigate();
-  const { search } = useLocation();
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) onClose(); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", escape); };
-  }, [onClose]);
-
-  return (
-    <div className="menu" ref={ref} role="menu">
-      {sites.map(site => (
-        <button key={site.key} type="button" role="menuitem" onClick={() => { setSite(site.key); onClose(); }}>
-          <span>{site.name}</span>{site.key === siteKey && <span aria-label="current">✓</span>}
-        </button>
-      ))}
-      <hr />
-      <button type="button" role="menuitem" onClick={() => { navigate({ pathname: "/setup", search }); onClose(); }}>Add or manage websites</button>
-    </div>
-  );
-}
 
 function Row({ item, max, active, pinned, onPick, onPin }: {
   item: PageSummary; max: number; active: boolean; pinned: boolean; onPick: () => void; onPin: () => void;
 }) {
   const group = isPageGroup(item.page);
-  const detail = group ? `${pagePath(item.page)}, ${item.pages_in_group?.toLocaleString() ?? "many"} pages` : pagePath(item.page);
+  const detail = group ? `${pagePath(item.page)}, ${item.pages_in_group === undefined ? "many pages" : countOf(item.pages_in_group, "page")}` : pagePath(item.page);
   return (
     <div className="tree-line">
       <button type="button" className={`tree-row${active ? " active" : ""}${item.locked ? " locked" : ""}`} onClick={onPick} aria-current={active ? "page" : undefined}
@@ -92,16 +66,27 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
     onPicked?.();
   }
 
+  const chosenMember = new URLSearchParams(search).get("member");
+
+  function showMember(path: string) {
+    const params = new URLSearchParams(search);
+    if (path === chosenMember) params.delete("member");
+    else params.set("member", path);
+    navigate({ pathname: "/pages", search: `?${params}` });
+    onPicked?.();
+  }
+
   function renderRows(list: PageSummary[]) {
     return list.map(item => (
       <div key={item.page}>
         <Row item={item} max={max} active={item.page === page} pinned={pins.includes(item.page)} onPick={() => pick(item.page)} onPin={() => togglePin(item.page)} />
         {item.page === page && isPageGroup(item.page) && (members[item.page] || []).map(member => (
-          <div key={member.path} className="tree-row tree-child">
+          <button key={member.path} type="button" className={`tree-row tree-child${member.path === chosenMember ? " chosen" : ""}`} aria-pressed={member.path === chosenMember}
+            onClick={() => showMember(member.path)} title="Find it in this group's pages">
             <span className="heat" style={{ background: heatColor(member.sessions, max) }} />
             <span><b>{member.path}</b></span>
             <span className="count num">{compactNumber(member.sessions)}</span>
-          </div>
+          </button>
         ))}
         {item.page === page && membersFailed === page && <p className="tree-empty" role="status">This group's pages didn't load.</p>}
         {item.page === page && isPageGroup(item.page) && (item.pages_in_group || 0) > PREVIEW && (

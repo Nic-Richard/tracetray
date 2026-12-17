@@ -14,7 +14,7 @@ export default function SessionsScreen() {
   const { account } = useSite();
   const site = account.sites.find(value => value.key === siteKey);
   const api = useApi();
-  const { styles, colors } = useTheme();
+  const { styles } = useTheme();
   const result = useLoad(async () => {
     if (!site) throw new Error("Choose one of your websites.");
     return api.recentSessions(site.key, 50);
@@ -51,7 +51,7 @@ export default function SessionsScreen() {
               </View>
               <Text style={styles.muted}>{pagePath(item.page)}</Text>
               <View style={styles.row}>
-                <Text style={[styles.text, { color: colors.groups[phone ? 1 : 0] }]}>
+                <Text style={styles.text}>
                   {phone ? "Phone" : "Desktop"}
                 </Text>
                 <Text style={styles.text}>{visitDuration(item.summary?.duration_ms)}</Text>

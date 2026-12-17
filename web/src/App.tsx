@@ -6,9 +6,9 @@ import { useApi } from "./api";
 import { SiteProvider, useSite } from "./state/site";
 import Rail from "./components/Rail";
 import PageTree from "./components/PageTree";
+import PageSheet from "./components/PageSheet";
 import BugReport from "./components/BugReport";
 import TrialOffer from "./components/TrialOffer";
-import Icon from "./components/Icon";
 import ScreenBoundary from "./components/ScreenBoundary";
 import PageView from "./sections/PageView";
 import Ask from "./sections/Ask";
@@ -82,10 +82,7 @@ function Shell() {
         </ScreenBoundary>
       </main>
       {sheetOpen && (
-        <div className="sheet" role="dialog" aria-label="Choose a page">
-          <div className="sheet-top"><button type="button" className="btn" onClick={() => setSheetOpen(false)} aria-label="Close"><Icon name="close" size={16} /></button></div>
-          <PageTree onPicked={() => setSheetOpen(false)} />
-        </div>
+        <PageSheet onClose={() => setSheetOpen(false)} />
       )}
       {reporting && <BugReport onClose={() => setReporting(false)} />}
       {offering && <TrialOffer onClose={() => setOffering(false)} />}

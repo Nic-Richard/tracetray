@@ -40,22 +40,24 @@ export interface ComparisonRow {
   key: keyof ChangeMeasures;
   label: string;
   format: (value: number) => string;
-  better: "up" | "down" | null;
+  share?: boolean;
 }
 export const COMPARISON_ROWS: ComparisonRow[] = [
-  { key: "visitsPerDay", label: "Visits a day", format: value => value.toFixed(value >= 10 ? 0 : 1), better: null },
-  { key: "engaged", label: "Engaged visits", format: value => `${Math.round(value * 100)}%`, better: "up" },
-  { key: "actionsPerVisit", label: "Clicks or taps per visit", format: value => value.toFixed(2), better: null },
-  { key: "scrollDepth", label: "Scroll depth", format: value => `${Math.round(value * 100)}%`, better: null },
-  { key: "timeOnPage", label: "Time on page", format: value => `${Math.round(value / 1000)} s`, better: null },
-  { key: "phoneShare", label: "On phones", format: value => `${Math.round(value * 100)}%`, better: null }
+  { key: "visitsPerDay", label: "Visits a day", format: value => value.toFixed(value >= 10 ? 0 : 1) },
+  { key: "engaged", label: "Engaged visits", format: value => `${Math.round(value * 100)}%`, share: true },
+  { key: "actionsPerVisit", label: "Clicks or taps per visit", format: value => value.toFixed(2) },
+  { key: "scrollDepth", label: "Scroll depth", format: value => `${Math.round(value * 100)}%`, share: true },
+  { key: "timeOnPage", label: "Time on page", format: value => `${Math.round(value / 1000)} s` },
+  { key: "phoneShare", label: "On phones", format: value => `${Math.round(value * 100)}%`, share: true }
 ];
 
-export function comparisonVerdict(row: ComparisonRow, before: number, after: number) {
-  if (!row.better || !before) return null;
-  const change = (after - before) / before;
-  if (Math.abs(change) < 0.03) return "same";
-  return (change > 0) === (row.better === "up") ? "better" : "worse";
+// Only the goal is tested, so the other measures get no verdict.
+export function comparisonChange(row: ComparisonRow, before: number, after: number): string {
+  if (!row.share && !before) return after ? "–" : "No change";
+  const change = row.share ? Math.round((after - before) * 100) : Math.round(((after - before) / before) * 100);
+  if (!change) return "No change";
+  const signed = `${change > 0 ? "+" : "−"}${Math.abs(change)}`;
+  return row.share ? `${signed} point${Math.abs(change) === 1 ? "" : "s"}` : `${signed}%`;
 }
 
 export function changeDayError(day: string, today = new Date().toISOString().slice(0, 10)): string | null {

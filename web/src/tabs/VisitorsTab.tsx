@@ -1,5 +1,5 @@
 import type React from "react";
-import { goalDrivers, pagePath, percent, visitCount, visitorIntro, type AnalysisResult } from "@tracetray/shared";
+import { countOf, goalDrivers, pagePath, percent, visitCount, visitorIntro, type AnalysisResult } from "@tracetray/shared";
 import { alikeNote, deviceAnalysis, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import TraitBars from "../components/TraitBars";
@@ -42,7 +42,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
               </div>
               <div className="panel-body type-body">
                 <div className="meter" aria-hidden="true"><i style={{ width: `${(1 - (inactive?.share || 0)) * 100}%` }} /></div>
-                <p className="muted">{(source?.session_count || 0).toLocaleString()} visits</p>
+                <p className="muted">{countOf(source?.session_count || 0, "visit")}</p>
                 <p>{alike}</p>
                 <button type="button" className="ask-link" onClick={() =>
                   askAbout(`How do ${device} visitors use ${pagePath(page)}, and what should I change?`)}>
@@ -58,7 +58,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
               </div>
               <div className="panel-body type-body">
                 <div className="meter" aria-hidden="true"><i style={{ width: `${type.share * 100}%` }} /></div>
-                <p className="muted">{type.sessions.toLocaleString()} {device} visits{type.age ? ` · ${type.age}` : ""}{type.trend && <span className="who-trend">{type.trend.up ? "▲" : "▼"} {type.trend.text}</span>}</p>
+                <p className="muted">{countOf(type.sessions, `${device} visit`)}{type.age ? ` · ${type.age}` : ""}{type.trend && <span className="who-trend">{type.trend.up ? "▲" : "▼"} {type.trend.text}</span>}</p>
                 {type.story?.goal && (
                   <p className="group-goal">
                     <span className={`verdict ${type.story.goal.standing === "above" ? "better" : type.story.goal.standing === "below" ? "worse" : ""}`}>{rate(type.story.goal.rate)} reached {type.story.goal.name}</span>
@@ -94,7 +94,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
               </div>
               <div className="panel-body type-body">
                 <div className="meter" aria-hidden="true"><i style={{ width: `${inactive.share * 100}%` }} /></div>
-                <p className="muted">{inactive.count.toLocaleString()} visits</p>
+                <p className="muted">{countOf(inactive.count, "visit")}</p>
                 {inactive.goal?.rate ? <p className="group-goal"><span className="verdict">{rate(inactive.goal.rate)} reached {inactive.goal.name}</span></p> : null}
                 <p>{INACTIVE_TEXT[device]} Some read without touching anything; others left straight away. They can't be grouped, since there's no behaviour to compare.</p>
               </div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { describeGoal, percent } from "@tracetray/shared";
+import { countOf, describeGoal, percent } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -46,7 +46,7 @@ export default function GoalLine({ page }: { page: string }) {
           </select>
         ) : goal.name}</b>
         <small>
-          {checking ? "Checking past visits…" : `${goal.reached.toLocaleString()} of ${goal.visits.toLocaleString()} visits reached it in the last 30 days`}<span className="sep" aria-hidden="true">·</span>{describeGoal(goal)}
+          {checking ? "Checking past visits…" : `${goal.reached.toLocaleString()} of ${countOf(goal.visits, "visit")} reached it in the last 30 days`}<span className="sep" aria-hidden="true">·</span>{describeGoal(goal)}
         </small>
       </span>
       {goal.target != null && goal.rate !== null && (

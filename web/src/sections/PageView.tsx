@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type React from "react";
 import { Link, NavLink, useLocation, useParams } from "react-router";
-import { MIN_ANALYSIS_VISITS as MIN_SESSIONS, analysisPeriod, compactNumber, isPageGroup, pageLabel, pagePath, percent, timeAgo, type AnalysisResult, type Stats, type Timeseries } from "@tracetray/shared";
+import { MIN_ANALYSIS_VISITS as MIN_SESSIONS, analysisPeriod, compactNumber, countOf, isPageGroup, pageLabel, pagePath, percent, timeAgo, type AnalysisResult, type Stats, type Timeseries } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -13,6 +13,7 @@ import WhoVisits from "../components/WhoVisits";
 import TrafficPanel from "../components/TrafficPanel";
 import SummaryPanel from "../components/SummaryPanel";
 import Icon from "../components/Icon";
+import Menu from "../components/Menu";
 import ClicksTab from "../tabs/ClicksTab";
 import GoalLine from "../components/GoalLine";
 
@@ -32,7 +33,7 @@ const TABS = [
 function subline(timeseries: Timeseries | null, groupSize: number | undefined): string {
   if (!timeseries) return "";
   const visits = timeseries.total_sessions;
-  const across = groupSize ? ` across ${groupSize.toLocaleString()} pages` : "";
+  const across = groupSize ? ` across ${countOf(groupSize, "page")}` : "";
   if (!visits) return `No visits in the last 30 days${across}.`;
   return `${visits.toLocaleString()} visit${visits === 1 ? "" : "s"} in the last 30 days${across}.`;
 }
@@ -103,8 +104,8 @@ function DevicePanel({ timeseries, result }: { timeseries: Timeseries; result: A
             <span style={{ flex: mobile, background: "var(--mobile)" }} />
           </div>
           <div className="device-counts">
-            <div style={{ "--fill": "var(--desktop)" } as React.CSSProperties}><b className="num">{percent(desktop / total)}</b><span>{desktop.toLocaleString()} desktop visits</span></div>
-            <div style={{ "--fill": "var(--mobile)" } as React.CSSProperties}><b className="num">{percent(mobile / total)}</b><span>{mobile.toLocaleString()} phone visits</span></div>
+            <div style={{ "--fill": "var(--desktop)" } as React.CSSProperties}><b className="num">{percent(desktop / total)}</b><span>{countOf(desktop, "desktop visit")}</span></div>
+            <div style={{ "--fill": "var(--mobile)" } as React.CSSProperties}><b className="num">{percent(mobile / total)}</b><span>{countOf(mobile, "phone visit")}</span></div>
           </div>
         </div>
         <div className="device-notes">
@@ -133,7 +134,7 @@ function Overview({ page, stats, timeseries, timeseriesError, groupSize, onRefre
         <Figure accent="var(--d1)" label="Visits, last 30 days" value={timeseries ? compactNumber(visits) : "–"} note={desktopShare === null ? undefined : `${percent(desktopShare)} on desktop`} />
         <Figure accent="var(--d2)" label="Engaged visits, last 30 days" value={timeseries && visits ? percent(timeseries.engagement_rate) : "–"} note="10 seconds or more, with a scroll, click or tap" />
         <Figure accent="var(--d5)" label="Without interaction, last analysis" value={inactiveKnown && analyzed ? percent(inactive / analyzed) : "–"} note={inactiveKnown && analyzed ? "Didn't scroll, click, tap or move the cursor" : "Shows after the next analysis"} />
-        <Figure accent="var(--d3)" label="Last analysed" value={result ? timeAgo(result.ran_at) : "Never"} note={result ? `Covers ${analysisPeriod(result, "desktop")}` : undefined} />
+        <Figure accent="var(--d-neutral)" label="Last analysed" value={result ? timeAgo(result.ran_at) : "Never"} note={result ? `Covers ${analysisPeriod(result, "desktop")}` : undefined} />
       </div>
       <GroupingNudge page={page} />
       <div className="split">
@@ -173,27 +174,14 @@ function LockedPage() {
 
 function MoreMenu({ onRefreshAll, onReset, busy }: { onRefreshAll: () => void; onReset: () => void; busy: boolean }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false); };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      ref.current?.querySelector("button")?.focus();
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", escape); };
-  }, [open]);
   return (
-    <div className="more" ref={ref}>
-      <button type="button" className="btn" onClick={() => setOpen(o => !o)} aria-expanded={open} disabled={busy}>More</button>
+    <div className="more">
+      <button type="button" className="btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="menu" disabled={busy}>More</button>
       {open && (
-        <div className="menu menu-right" role="menu">
+        <Menu label="More page actions" className="menu-right" onClose={() => setOpen(false)}>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onRefreshAll(); }}>Refresh all pages</button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onReset(); }}>Clear this page's history</button>
-        </div>
+        </Menu>
       )}
     </div>
   );
@@ -306,7 +294,7 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
         <div className="frame">
           <button type="button" className="page-pick" onClick={onPickPage}>
             <span className="heat" style={{ background: heatColor(summary?.sessions || 0, max) }} />
-            <div><b>{label}</b><small>{summary?.pages_in_group ? `${path}, ${summary.pages_in_group.toLocaleString()} pages` : path}</small></div>
+            <div><b>{label}</b><small>{summary?.pages_in_group ? `${path}, ${countOf(summary.pages_in_group, "page")}` : path}</small></div>
             <Icon name="chevron" size={14} />
           </button>
           <div className="page-top">

@@ -12,6 +12,8 @@ export default function TrafficPanel({ timeseries }: { timeseries: Timeseries })
   const mobile = cssVar("--mobile");
   const muted = cssVar("--muted");
   const line = cssVar("--line");
+  const today = timeseries.series.at(-1)?.date === new Date().toISOString().slice(0, 10) ? timeseries.series.length - 1 : -1;
+  const bars = (color: string) => timeseries.series.map((_, i) => (i === today ? `${color}70` : color));
 
   return (
     <section className="panel">
@@ -20,6 +22,7 @@ export default function TrafficPanel({ timeseries }: { timeseries: Timeseries })
         <div className="end legend">
           <span><i style={{ background: desktop }} />Desktop</span>
           <span><i style={{ background: mobile }} />Mobile</span>
+          {today >= 0 && <span>Lighter is today so far</span>}
         </div>
       </div>
       <div className="panel-body" style={{ height: 300 }}>
@@ -28,14 +31,14 @@ export default function TrafficPanel({ timeseries }: { timeseries: Timeseries })
           data={{
             labels,
             datasets: [
-              { label: "Desktop", data: timeseries.series.map(d => d.desktop), backgroundColor: desktop, borderRadius: 4, stack: "visits" },
-              { label: "Mobile", data: timeseries.series.map(d => d.mobile), backgroundColor: mobile, borderRadius: 4, stack: "visits" }
+              { label: "Desktop", data: timeseries.series.map(d => d.desktop), backgroundColor: bars(desktop), borderRadius: 4, stack: "visits" },
+              { label: "Mobile", data: timeseries.series.map(d => d.mobile), backgroundColor: bars(mobile), borderRadius: 4, stack: "visits" }
             ]
           }}
           options={{
             maintainAspectRatio: false,
             animation: false,
-            plugins: { legend: { display: false } },
+            plugins: { legend: { display: false }, tooltip: { callbacks: { title: items => `${items[0]?.label}${items[0]?.dataIndex === today ? ", so far" : ""}` } } },
             scales: {
               x: { stacked: true, grid: { display: false }, ticks: { color: muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { size: 13 } } },
               y: { stacked: true, beginAtZero: true, grid: { color: line }, ticks: { color: muted, precision: 0, font: { size: 13 } } }

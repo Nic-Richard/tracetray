@@ -10,6 +10,8 @@ const PATHS: Record<string, string> = {
   bug: "M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 016 0v1.1M12 20a6 6 0 01-6-6v-3a4 4 0 014-4h4a4 4 0 014 4v3a6 6 0 01-6 6zM12 20v-9M6 13H2M22 13h-4M3 21l3-3M21 21l-3-3M3 7l3 3M21 7l-3 3",
   chevron: "M6 9l6 6 6-6",
   close: "M18 6L6 18M6 6l12 12",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  switch: "M17 3l4 4-4 4M21 7H8M7 13l-4 4 4 4M3 17h13",
   lock: "M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z"
 };
 

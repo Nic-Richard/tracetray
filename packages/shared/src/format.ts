@@ -51,6 +51,10 @@ export function journeyLabel(path: string): string {
   return path.split(/ -> | → /).map(pageLabel).join(" → ");
 }
 
+export function countOf(count: number, noun: string): string {
+  return `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 export function visitDuration(ms: number | undefined): string {
   if (!ms || ms < 0 || !Number.isFinite(ms)) return "–";
   const seconds = Math.round(ms / 1000);

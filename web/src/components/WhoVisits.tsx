@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { pagePath, percent, visitCount, type AnalysisResult, type Device } from "@tracetray/shared";
+import { pagePath, percent, visitCount, type AnalysisResult } from "@tracetray/shared";
 import { alikeNote, deviceAverages, deviceGoal, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import { useAskAbout } from "../lib/askLink";
+import { useDevice } from "../lib/useDevice";
 
 interface Row {
   id: number;
@@ -16,20 +16,21 @@ interface Row {
   lever?: { short: string; full: string } | null;
 }
 
-function GoalBar({ goal, name, color }: { goal: NonNullable<Row["goal"]>; name: string; color: string }) {
+function GoalBar({ goal, name }: { goal: NonNullable<Row["goal"]>; name: string }) {
   const tone = goal.standing === "above" ? "good" : goal.standing === "below" ? "bad" : "";
   return (
     <div className="who-goal" aria-label={`${percent(goal.rate)} reached ${name}, against ${percent(goal.average)} on average`}>
-      <div className="who-goal-track"><i style={{ width: percent(goal.rate), background: color }} />{goal.average !== goal.rate && <span className="average" style={{ left: percent(goal.average) }} />}<span style={{ left: percent(goal.rate) }} /></div>
+      <div className="who-goal-track"><i style={{ width: percent(goal.rate), background: "var(--goal)" }} />{goal.average !== goal.rate && <span className="average" style={{ left: percent(goal.average) }} />}<span style={{ left: percent(goal.rate) }} /></div>
       <small><span><b className={tone}>{percent(goal.rate)}</b> reached {name}</span>{goal.average !== goal.rate && <span>average {percent(goal.average)}</span>}</small>
     </div>
   );
 }
 
 export default function WhoVisits({ result, page }: { result: AnalysisResult; page: string }) {
-  const [device, setDevice] = useState<Device>("desktop");
+  const [chosen, setDevice] = useDevice();
   const askAbout = useAskAbout();
   const hasMobile = visitCount(result, "mobile") > 0;
+  const device = hasMobile ? chosen : "desktop";
   const types = visitorTypes(result, device);
   const colors = groupColors(types.map(t => t.key));
   const alike = alikeNote(result, device);
@@ -70,8 +71,8 @@ export default function WhoVisits({ result, page }: { result: AnalysisResult; pa
         <h2>Who visits{overlap && <span className="tag" title="The groups overlap, so read them as tendencies">Groups overlap</span>}</h2>
         <div className="end">
           <div className="seg" role="group" aria-label="Device">
-            <button type="button" className={device === "desktop" ? "on" : ""} onClick={() => setDevice("desktop")}>Desktop</button>
-            <button type="button" className={device === "mobile" ? "on" : ""} onClick={() => setDevice("mobile")} disabled={!hasMobile}
+            <button type="button" className={device === "desktop" ? "on" : ""} aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}>Desktop</button>
+            <button type="button" className={device === "mobile" ? "on" : ""} aria-pressed={device === "mobile"} onClick={() => setDevice("mobile")} disabled={!hasMobile}
               title={hasMobile ? undefined : "Not enough phone visits yet"}>Mobile</button>
           </div>
         </div>
@@ -88,11 +89,11 @@ export default function WhoVisits({ result, page }: { result: AnalysisResult; pa
               {rows.map(row => (
                 <div className="who-row" key={row.id}>
                   <span className="dot" style={{ background: row.color }} />
-                  <b>{row.headline} <span className="num" style={{ color: row.color }}>{Math.round(row.share * 100)}%</span>
+                  <b>{row.headline} <span className="num">{Math.round(row.share * 100)}%</span>
                     {row.trend && <span className={`who-trend ${row.trend.up ? "up" : "down"}`}>{row.trend.up ? "▲" : "▼"} {row.trend.text}</span>}</b>
                   {row.text && <p>{row.text}</p>}
                   {row.figures && row.figures.length > 0 && <p className="who-figures">{row.figures.map(f => <span key={f}>{f}</span>)}</p>}
-                  {row.goal && goal && <GoalBar goal={row.goal} name={goal.name} color={row.color} />}
+                  {row.goal && goal && <GoalBar goal={row.goal} name={goal.name} />}
                   {row.lever && <p className="who-lever" title={row.lever.full}>{row.lever.short}</p>}
                   {row.id >= 0 && (
                     <button type="button" className="ask-link" onClick={() =>

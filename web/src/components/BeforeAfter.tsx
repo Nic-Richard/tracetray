@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { percent, COMPARISON_ROWS as ROWS, COMPARISON_MIN_VISITS as MIN_VISITS, COMPARISON_WAITING, COMPARISON_TRAFFIC_NOTE, comparisonStatus, comparisonGoalSummary, comparisonGroupScope, comparisonPeriods, comparisonRate as rate, comparisonVerdict as verdict, type FindingReference, type PageChange } from "@tracetray/shared";
+import { percent, COMPARISON_ROWS as ROWS, COMPARISON_MIN_VISITS as MIN_VISITS, COMPARISON_WAITING, COMPARISON_TRAFFIC_NOTE, comparisonStatus, comparisonGoalSummary, comparisonGroupScope, comparisonPeriods, comparisonRate as rate, comparisonChange, type FindingReference, type PageChange } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -48,21 +48,19 @@ function Comparison({ page, change }: { page: string; change: PageChange }) {
           {ROWS.map(row => {
             const b = before[row.key], a = after[row.key];
             if (b === null || a === null) return null;
-            const v = judged ? verdict(row, b, a) : null;
             return (
               <tr key={row.key}>
                 <td>{row.label}</td>
                 <td className="right num">{row.format(b)}</td>
                 <td className="right num">{row.format(a)}</td>
-                <td className="right">{v ? <span className={`verdict ${v}`}>{v === "better" ? "Rose" : v === "worse" ? "Fell" : "Little change"}</span> : <span className="muted">{b ? `${a >= b ? "+" : ""}${Math.round(((a - b) / b) * 100)}%` : "–"}</span>}</td>
+                <td className="right num">{comparisonChange(row, b, a)}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
       {data.goal?.verdict === "unclear" && <p className="muted">A direction is reported after 14 complete days, with at least 30 visits on each side and 30 goal completions across both ({data.goal.reached} so far). Otherwise the result stays inconclusive.</p>}
-      <p className="muted">Scroll depth and clicks don't get a verdict because either direction can be good: shallower scrolling or fewer clicks can mean people find what they need sooner, or that they give up earlier.</p>
-      <p className="muted">Other measures show observed changes only; their labels don't include a statistical uncertainty test.</p>
+      <p className="muted">Only the goal gets a verdict. The other rows show what changed without testing whether it's more than chance, and less scrolling or clicking can be good or bad.</p>
       {!judged && <p className="muted">Fewer than {MIN_VISITS} visits on one side, so these differences could easily be chance. They get more reliable as visits come in.</p>}
       {judged && mixShift && <p className="muted">The share of visits on phones moved from {percent(before.phoneShare!)} to {percent(after.phoneShare!)}. Phone visitors tap and scroll differently, so that alone can move these numbers.</p>}
       {!change.finding && <div className="compare-groups">
@@ -153,7 +151,7 @@ export default function BeforeAfter({ page, source }: { page: string; source?: F
         {list.length > 0 && !adding && (
           <div className="seg change-list" role="group" aria-label="Marked changes">
             {list.map(c => (
-              <button key={c.id} type="button" className={current?.id === c.id ? "on" : ""} onClick={() => setSelected(c.id)}>
+              <button key={c.id} type="button" className={current?.id === c.id ? "on" : ""} aria-pressed={current?.id === c.id} onClick={() => setSelected(c.id)}>
                 {dayLabel(c.day)}{c.note ? `: ${c.note}` : ""}
               </button>
             ))}

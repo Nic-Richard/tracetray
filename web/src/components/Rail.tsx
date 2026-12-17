@@ -1,8 +1,11 @@
-import { NavLink, useLocation } from "react-router";
+import { NavLink, useLocation, useNavigate } from "react-router";
 import { UserButton } from "@clerk/clerk-react";
 import Icon from "./Icon";
 import { readStorage, writeStorage } from "../lib/storage";
 import { useState } from "react";
+import Menu from "./Menu";
+import SiteMenu from "./SiteMenu";
+import { useSite } from "../state/site";
 
 const SECTIONS = [
   { to: "/pages", icon: "pages", label: "Pages" },
@@ -21,6 +24,12 @@ function currentTheme(): "light" | "dark" {
 export default function Rail({ onReportBug }: { onReportBug: () => void }) {
   const { search } = useLocation();
   const [theme, setTheme] = useState(currentTheme);
+  const [open, setOpen] = useState<"more" | "sites" | null>(null);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { sites, site } = useSite();
+  const close = () => setOpen(null);
+  const inMore = SECTIONS.filter(section => section.desktopOnly);
 
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
@@ -38,7 +47,32 @@ export default function Rail({ onReportBug }: { onReportBug: () => void }) {
           <Icon name={section.icon} />
         </NavLink>
       ))}
+      <div className="rail-more">
+        <button type="button" className={`rail-link${inMore.some(section => pathname.startsWith(section.to)) ? " active" : ""}`} onClick={() => setOpen(open ? null : "more")}
+          aria-expanded={open !== null} aria-haspopup="menu" title="More" aria-label="More">
+          <Icon name="more" />
+        </button>
+        {open === "more" && (
+          <Menu label="More" className="menu-up" onClose={close}>
+            {inMore.map(section => (
+              <button key={section.to} type="button" role="menuitem" onClick={() => { close(); navigate({ pathname: section.to, search }); }}>{section.label}</button>
+            ))}
+            {sites.length > 1 && <button type="button" role="menuitem" onClick={() => setOpen("sites")}>Switch website</button>}
+            <button type="button" role="menuitem" onClick={() => { close(); toggleTheme(); }}>{theme === "dark" ? "Use light theme" : "Use dark theme"}</button>
+            <button type="button" role="menuitem" onClick={() => { close(); onReportBug(); }}>Report a bug</button>
+          </Menu>
+        )}
+        {open === "sites" && <SiteMenu className="menu-up" onClose={close} />}
+      </div>
       <div className="rail-spacer" />
+      {sites.length > 1 && !pathname.startsWith("/pages") && (
+        <div className="rail-sites rail-desktop">
+          <button type="button" className="rail-link" onClick={() => setOpen(open ? null : "sites")} aria-expanded={open === "sites"} aria-haspopup="menu" title={`Switch website, now ${site.name}`} aria-label={`Switch website, now ${site.name}`}>
+            <Icon name="switch" />
+          </button>
+          {open === "sites" && <SiteMenu className="menu-side" onClose={close} />}
+        </div>
+      )}
       <button type="button" className="rail-link rail-desktop" onClick={onReportBug} title="Report a bug" aria-label="Report a bug">
         <Icon name="bug" />
       </button>

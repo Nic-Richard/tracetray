@@ -14,9 +14,9 @@ const light = {
   primaryInk: "#ffffff",
   subtle: "#f7f8fb",
   danger: "#b4233a",
-  good: "#0d8a6a",
+  good: "#086e54",
   rail: "#1c2030",
-  groups: ["#5457e0", "#0e9d8b", "#d98b17", "#d43f78", "#8a52d6", "#2f86d1", "#8a90a3"],
+  groups: ["#4c4cdb", "#0a8a94", "#9c2468", "#3b1248", "#1c4a1a", "#a6b4c2"],
 };
 const dark = {
   ink: "#eceef4",
@@ -32,7 +32,7 @@ const dark = {
   danger: "#f07a8c",
   good: "#45d0a5",
   rail: "#0c0e15",
-  groups: ["#8a8cff", "#2fd0b9", "#f5b64a", "#f06d9c", "#b088ff", "#6cb4ff", "#8b92a8"],
+  groups: ["#8080f5", "#3fd6cc", "#d95a9c", "#9f3cb1", "#008038", "#454c5e"],
 };
 
 export function useTheme() {

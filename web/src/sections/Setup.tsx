@@ -414,7 +414,7 @@ function Export() {
         <div className="export-row">
           <div><b>Daily visits per page</b><small>Visits, desktop, phones and clicks for every address, day by day.</small></div>
           <div className="seg" role="group" aria-label="Days">
-            {[30, 90, 365].map(value => <button key={value} type="button" className={days === value ? "on" : ""} onClick={() => setDays(value)}>{value === 365 ? "1 year" : `${value} days`}</button>)}
+            {[30, 90, 365].map(value => <button key={value} type="button" className={days === value ? "on" : ""} aria-pressed={days === value} onClick={() => setDays(value)}>{value === 365 ? "1 year" : `${value} days`}</button>)}
           </div>
           <button type="button" className="btn" onClick={() => download("daily")} disabled={busy !== null}>{busy === "daily" ? "Preparing…" : "Download"}</button>
         </div>
