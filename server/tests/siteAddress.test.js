@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { siteDomain, siteHome, onSite } = require("../src/lib/siteAddress");
+const { siteDomain, siteHome, onSite, offSite } = require("../src/lib/siteAddress");
 const { normalizeTrackingDomain, cleanSummary, inVisitRange } = require("../src/lib/tracking");
 const { cleanEvent } = require("../src/lib/privacy");
 
@@ -41,4 +41,10 @@ test("absurd event values aren't stored", () => {
     assert.deepEqual(cleanEvent({ type: "scroll", timestamp: now, to: 1e300, page_height: 0, scroll_depth: 4, duration: -5, from: 40 }), { type: "scroll", timestamp: now, from: 40 });
     assert.equal(inVisitRange(1e15, now), false);
     assert.equal(inVisitRange(undefined, now), false);
+});
+
+test("a subdomain's saved picture is kept, and another site's isn't", () => {
+    const home = siteHome({ url: "https://example.com", domain: "example.com" });
+    assert.equal(offSite("https://blog.example.com/post", home), false);
+    for (const bad of ["https://evil.test/", "https://example.com:5107/", "not a url"]) assert.equal(offSite(bad, home), true, bad);
 });

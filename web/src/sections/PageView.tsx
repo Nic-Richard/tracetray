@@ -135,13 +135,17 @@ export default function PageView({ onPickPage, onJump }: { onPickPage: () => voi
   const { tab = "" } = useParams();
   const { search } = useLocation();
   const here = `${siteKey}:${page}`;
-  const [message, setMessage] = useState<{ here: string; text: string; error?: boolean } | null>(null);
-  const setStatus = (next: { text: string; error?: boolean }) => setMessage({ here, ...next });
+  const [message, setMessage] = useState<{ here: string; text: string; error?: boolean; carry?: boolean } | null>(null);
+  const setStatus = (next: { text: string; error?: boolean; carry?: boolean }) => setMessage({ here, ...next });
   const status = message?.here === here ? message : null;
   const [refreshing, setRefreshing] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const confirmReset = confirming === here;
-  useEffect(() => { setConfirming(null); setMessage(null); }, [here]);
+  useEffect(() => {
+    setConfirming(null);
+    // Clearing a page's history moves to another page, and the confirmation goes along.
+    setMessage(last => (last?.carry && last.here.startsWith(`${siteKey}:`) ? { ...last, here, carry: false } : null));
+  }, [here]);
 
   const locked = !!pages?.find(p => p.page === page)?.locked;
   const stats = useLoad(() => (page && !locked ? api.stats(siteKey, page) : null), [api, siteKey, page, locked]);
@@ -165,6 +169,7 @@ export default function PageView({ onPickPage, onJump }: { onPickPage: () => voi
     return (
       <div className="placeholder-section">
         <h1>No pages yet</h1>
+        {status && <p role="status">{status.text}</p>}
         <p>Add the tracking snippet from Setup to your site. Pages show up here as soon as someone visits.</p>
         <p><Link className="btn primary" to={{ pathname: "/setup", search }}>Get the snippet</Link></p>
       </div>
@@ -221,7 +226,7 @@ export default function PageView({ onPickPage, onJump }: { onPickPage: () => voi
     setRefreshing(true);
     try {
       const result = await api.resetPage(siteKey, page);
-      setStatus({ text: `Cleared ${result.deleted_sessions.toLocaleString()} visits from ${label}. New visits start a fresh history.` });
+      setStatus({ text: `Cleared ${result.deleted_sessions.toLocaleString()} visits from ${label}. New visits start a fresh history.`, carry: true });
       setConfirming(null);
       reloadPages();
       stats.reload();
@@ -293,14 +298,14 @@ export default function PageView({ onPickPage, onJump }: { onPickPage: () => voi
         <Suspense fallback={<p className="loading">Loading…</p>}>
         {stats.data?.last_analysis && tab === "visitors" && <VisitorsTab result={stats.data.last_analysis} page={page} />}
         {stats.data?.last_analysis && tab === "details" && <DetailsTab result={stats.data.last_analysis} />}
-        {stats.data && (tab === "attention" || tab === "clicks") && (
-          <div className="merged-tabs">
+        {stats.data && goalKnown && (tab === "attention" || tab === "clicks") && (
+          <div key={goal?.id} className="merged-tabs">
             {tab === "clicks" && <ClicksTab clicks={stats.data.click_summary} page={page} />}
             <AttentionTab page={page} result={stats.data.last_analysis} />
             {tab !== "clicks" && <ClicksTab clicks={stats.data.click_summary} page={page} />}
           </div>
         )}
-        {stats.data && tab === "trends" && <TrendsTab page={page} />}
+        {stats.data && goalKnown && tab === "trends" && <TrendsTab key={goal?.id} page={page} />}
         </Suspense>
       </div>
     </>

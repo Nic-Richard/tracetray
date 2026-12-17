@@ -1,6 +1,7 @@
 // Goals: what a page exists for. A click goal matches a link or button, a form goal a sent form, a page goal
 // a later page in the same journey, and an attention goal how far down and how long a visit stayed. Pure functions only; marking visits and counting lives in goalHits.js.
 const crypto = require("crypto");
+const { maskText, maskId, cleanDestination } = require("./privacy");
 
 const TYPES = ["click", "form", "page", "attention"];
 const ATTENTION_KINDS = ["end", "section", "engaged"];
@@ -40,22 +41,29 @@ function clickTarget(event) {
     return { tag: event?.tag, id: event?.id, text: event?.text, href: null };
 }
 
+const HOLDS_MASK = /\[(?:email|token|number)\]|:(?:email|token)\b/;
+// A goal picked from stored clicks holds the masked value, while live events aren't fully masked yet.
+// Never mask the goal's own value: two different originals can mask alike.
+function sameValue(value, wanted, mask, same = (a, b) => a === b) {
+    return same(value, wanted) || (typeof value === "string" && HOLDS_MASK.test(wanted) && same(mask(value), wanted));
+}
+
 function clickMatches(goal, event) {
     if (goal.type !== "click" || (event?.type !== "click" && event?.type !== "tap")) return false;
     const target = clickTarget(event);
     const match = goal.match;
-    if (match.id) return target.id === match.id;
-    if (match.href) return target.href === match.href;
-    if (match.text) return sameText(target.text, match.text) && (!match.tag || String(target.tag || "").toUpperCase() === match.tag);
+    if (match.id) return sameValue(target.id, match.id, maskId);
+    if (match.href) return sameValue(target.href, match.href, cleanDestination);
+    if (match.text) return sameValue(target.text, match.text, maskText, sameText) && (!match.tag || String(target.tag || "").toUpperCase() === match.tag);
     return false;
 }
 
 function formMatches(goal, event) {
     if (goal.type !== "form" || event?.type !== "form_submit" || !event.form) return false;
     const match = goal.match, form = event.form;
-    if (match.id) return form.id === match.id;
-    if (match.name) return form.name === match.name;
-    if (match.action) return form.action === match.action;
+    if (match.id) return sameValue(form.id, match.id, maskId);
+    if (match.name) return sameValue(form.name, match.name, maskId);
+    if (match.action) return sameValue(form.action, match.action, cleanDestination);
     return false;
 }
 

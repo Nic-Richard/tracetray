@@ -198,3 +198,26 @@ test("the tracker's first pass never masks something the server would keep", () 
     for (const address of ORDINARY_PATHS) assert.equal(browser.maskPath(address), address, address);
     for (const label of ["Add to cart", "Follow @morrowpine", "Email jane@example.com", "Call 1-800-555-0199"]) assert.equal(maskText(browser.mask(label)), maskText(label), label);
 });
+
+test("a goal picked from stored clicks matches the click as it arrives", () => {
+    const goal = match => ({ type: "click", match }), click = target => ({ type: "click", target: { tag: "A", ...target } });
+    for (const raw of ["Email sales@acme.example", "Call +44 20 7946 0958"]) {
+        assert.ok(clickMatches(goal({ text: maskText(raw) }), click({ text: raw })), raw);
+    }
+    assert.ok(clickMatches(goal({ href: "/activation/:token" }), click({ href: "/activation/plan2024" })));
+    assert.ok(!clickMatches(goal({ text: "Buy now" }), click({ text: "Email sales@acme.example" })));
+    assert.ok(!clickMatches(goal({ href: "/pricing" }), click({ href: "/activation/plan2024" })));
+});
+
+test("the model keeps addresses and dates it has to look up, and loses other long numbers", () => {
+    const given = { page: "https://shop.example/blog/2026-12-17-12345", path: "/blog/2026-12-17-12345", range: "2026-12-01 2026-12-08" };
+    assert.deepEqual(maskForModel(given), given);
+    for (const card of ["4111 1111 1111 1111", "4111-11-11-1111-1111", "2026-12-17-1234-5678"]) assert.equal(maskForModel(`Card ${card}`), "Card [number]");
+});
+
+test("a path of many secrets costs no more for following a keyword", () => {
+    const began = performance.now();
+    for (let i = 0; i < 100; i++) maskPath("/reset" + "/a1b2".repeat(780));
+    assert.ok(performance.now() - began < 400);
+    assert.equal(maskPath("/reset/12/a1b2/a1b2"), "/reset/:token/:token/:token");
+});

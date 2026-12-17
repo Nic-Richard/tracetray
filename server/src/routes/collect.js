@@ -121,11 +121,11 @@ router.post("/collect", async (req, res) => {
         if (!address) return res.sendStatus(204);
         const now = Date.now();
         let clockOffset = 0;
-        if (Number.isFinite(data.sent_at) && Math.abs(now - data.sent_at) > CLOCK_SKEW_MS) {
-            // The first batch's correction holds for the whole visit, so delivery time doesn't jitter it.
-            const known = await Session.findOne({ site_key: siteKey, session_id: sessionId }, { clock_offset: 1, _id: 0 }).lean();
-            clockOffset = known ? known.clock_offset || 0 : now - data.sent_at;
-        }
+        const skewed = Number.isFinite(data.sent_at) && Math.abs(now - data.sent_at) > CLOCK_SKEW_MS;
+        // A visit's first batch sets its start and clock: delivery time would jitter them, and a tab open for days is out of range.
+        const known = skewed || !inVisitRange(data.start_time, now)
+            ? await Session.findOne({ site_key: siteKey, session_id: sessionId }, { clock_offset: 1, start_time: 1, _id: 0 }).lean() : null;
+        if (skewed) clockOffset = known ? known.clock_offset || 0 : now - data.sent_at;
         const onOurClock = value => (clockOffset && Number.isFinite(value) ? value + clockOffset : value);
         const events = cleanEvents(received.map(e => (clockOffset ? { ...e, timestamp: onOurClock(e.timestamp) } : e)))
             .filter(e => inVisitRange(e.timestamp, now));
@@ -156,7 +156,7 @@ router.post("/collect", async (req, res) => {
         const depths = events.filter(e => e.type === "scroll" || (e.type === "page_load" && e.measured === true))
             .map(e => e.scroll_depth).filter(d => typeof d === "number" && d >= 0 && d <= 1);
 
-        const startTime = visitTime(onOurClock(data.start_time), now);
+        const startTime = Number.isFinite(known?.start_time) ? known.start_time : visitTime(onOurClock(data.start_time), now);
         const endTime = data.end_time === undefined || data.end_time === null ? undefined : Math.max(startTime, visitTime(onOurClock(data.end_time), now));
 
         const highest = {};
@@ -186,6 +186,12 @@ router.post("/collect", async (req, res) => {
             },
             { upsert: true }
         );
+        const mark = async isNew => {
+            // Goals read every event in the batch, so visits past the plan's allowance still count.
+            // They match the unmasked events, and only the IDs of goals reached are stored from them.
+            await markBatch(site, { session_id: sessionId, page, page_path: path, start_time: startTime, visitor_id: visitorId }, eventsForGoals(received), isNew);
+            if (isFinal) await markAttention(siteKey, sessionId, site.goals || []);
+        };
         let write;
         try {
             write = await save();
@@ -196,6 +202,8 @@ router.post("/collect", async (req, res) => {
                 write = await save();
             } catch (again) {
                 if (again?.code !== 11000) throw again;
+                // The first delivery can fail after saving, and marking twice is harmless.
+                await mark(true);
                 return res.sendStatus(200);
             }
         }
@@ -211,10 +219,7 @@ router.post("/collect", async (req, res) => {
             newSession: write.upsertedCount === 1
         });
 
-        // Goals read every event in the batch, so visits past the plan's allowance still count.
-        // They match the unmasked events, and only the IDs of goals reached are stored from them.
-        await markBatch(site, { session_id: sessionId, page, page_path: path, start_time: startTime, visitor_id: visitorId }, eventsForGoals(received), write.upsertedCount === 1);
-        if (isFinal) await markAttention(siteKey, sessionId, site.goals || []);
+        await mark(write.upsertedCount === 1);
 
         res.sendStatus(200);
     } catch (err) {

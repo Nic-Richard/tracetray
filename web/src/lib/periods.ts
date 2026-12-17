@@ -2,6 +2,8 @@ import type { DayCount } from "@tracetray/shared";
 
 export type DeviceFilter = "all" | "desktop" | "mobile";
 
+export const PERIODS: [number, string][] = [[7, "7 days"], [30, "30 days"], [84, "12 weeks"]];
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);

@@ -6,7 +6,7 @@ const PREFERRED: Record<string, number> = {
   m_window_shoppers: 2, m_speed: 1, m_lingering: 0, m_first_screen: 3
 };
 
-// Five hues, as many as the analysis makes groups, then the neutral. Orange is only for a reached goal.
+// Five hues, as many as the analysis makes groups, then the neutral.
 const NEUTRAL = 5;
 
 export function groupColorSlots(keys: (string | undefined)[]): number[] {

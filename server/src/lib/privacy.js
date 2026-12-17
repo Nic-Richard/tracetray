@@ -55,7 +55,7 @@ function decodeSegment(raw) {
 
 function maskPath(path) {
     const out = [];
-    let keyword = null;
+    let keyword = null, filled = 0;
     for (const raw of String(path).split("/")) {
         out.push(raw);
         if (!raw || raw === "#" || raw === "#!" || PLACEHOLDER.test(raw)) continue;
@@ -66,9 +66,10 @@ function maskPath(path) {
         if (underKeyword || isToken(segment)) {
             out[at] = ":token";
             if (underKeyword) {
-                for (let i = keyword + 1; i < at; i++) {
+                for (let i = Math.max(keyword + 1, filled); i < at; i++) {
                     if (out[i] && !PLACEHOLDER.test(out[i]) && !WORD.test(out[i])) out[i] = ":token";
                 }
+                filled = at;
             }
         } else if (SECRET_AFTER.test(segment)) {
             keyword = at;
@@ -206,6 +207,9 @@ function scrubSavedAnalysis(result) {
     return out;
 }
 
+// Addresses and dates keep their digits, so Ask can look them up again. A card number isn't a date.
+const MODEL_NUMBER = /(https?:\/\/\S+|(?<!\S)\/\S*|\b(?:19|20)\d\d-(?:0[1-9]|1[0-2])-[0-3]\d(?![.-]?\d))|\d(?:[ .-]?\d){11,}/g;
+
 // Stored data isn't all masked, so everything is masked again before it goes to the AI model.
 function maskForModel(value) {
     return JSON.parse(JSON.stringify(value ?? null), (key, item) => {
@@ -214,7 +218,8 @@ function maskForModel(value) {
             if (/^https?:\/\//.test(word)) return cleanUrl(word) || "";
             return word.startsWith("/") ? maskPath(word) : word;
         });
-        return maskText(words.join(""), 4000) || "";
+        const text = maskSecrets(words.join("").slice(0, 16000).replace(/\s+/g, " ").trim());
+        return text.replace(MODEL_NUMBER, (match, kept) => kept ?? "[number]").slice(0, 4000);
     });
 }
 

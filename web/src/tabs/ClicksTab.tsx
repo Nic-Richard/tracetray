@@ -48,7 +48,7 @@ export default function ClicksTab({ clicks, page }: { clicks: ClickCount[]; page
       <section className="panel">
         <div className="panel-head">
           <h2>Most clicked</h2>
-          <div className="end"><span className="ask-note">Clicks and taps, newest 2,000 visits</span></div>
+          <div className="end"><span className="ask-note">Clicks and taps, all devices, newest 2,000 visits</span></div>
         </div>
         {clicks.length === 0 ? (
           <p className="empty">No clicks recorded on this page yet. Only links and buttons with a label are listed.</p>

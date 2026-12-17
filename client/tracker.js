@@ -71,7 +71,7 @@ const IS_MOBILE = ('ontouchstart' in window) && window.matchMedia('(pointer: coa
 const DEVICE_TYPE = IS_MOBILE ? "mobile" : "desktop";
 
 // A first pass before sending. The server masks again with fuller rules (server/src/lib/privacy.js).
-const EMAIL = /[^\s@<>()[\]",;:\/\\=?#&]{1,64}(?:@\s?|%40)(?!\d{1,2}x?(?:\.[\w-]{1,20}){0,4}\.(?:png|jpe?g|gif|svg|webp|avif|ico|css|js)\b)(?:[^\s@<>()[\]"',;:\/\\=?#&.!%]{1,63}\.){1,8}(?!(?:png|jpe?g|gif|svg|webp|avif|ico|css|js)\b)(?:xn--[a-z0-9]{2,20}|[a-z¡-￿]{2,24})/gi;
+const EMAIL = /[^\s@<>()[\]",;:\/\\=?#&]{1,64}(?:@\s?|%40)(?!\d{1,2}x?(?:\.[\w-]{1,20}){0,4}\.(?:png|jpe?g|gif|svg|webp|avif|ico|css|js)\b)(?:[^\s@<>()[\]"',;:\/\\=?#&.!%]{1,63}\.){1,8}(?!(?:png|jpe?g|gif|svg|webp|avif|ico|css|js)\b)(?:xn--[a-z0-9]{2,20}|[a-z\u00a1-\uffff]{2,24})/gi;
 const JWT = /eyJ(?:[\w-]{8,1000}\.[\w-]{8,1000}(?:\.[\w-]*)?|(?:hbGciOi|0eXAiOi)[\w.-]*)/g;
 const TOKEN = /\b(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z\d]{32,}/g;
 const LONG_NUMBER = /\d(?:[ .-]?\d){11,}/g;
@@ -261,24 +261,12 @@ function sendBatch(isFinal = false) {
         events: unsentEvents
     };
 
-    let part = [], size = 0;
-    const parts = [part];
-    for (const event of payload.events) {
-        const bytes = JSON.stringify(event).length;
-        if (part.length && size + bytes > MAX_PART) { parts.push(part = []); size = 0; }
-        part.push(event);
-        size += bytes;
-    }
-    // The part that ends the visit goes first, in case the page closes mid-send.
-    parts.reverse().forEach((events, i) => {
-        post({ ...payload, events: events, batch: ++batchNumber, end_time: i ? undefined : payload.end_time, summary: i ? undefined : payload.summary });
-    });
-
+    post({ ...payload, batch: ++batchNumber });
     unsentEvents = [];
 }
 
-const MAX_PART = 30000, MAX_WAITING = 40;
-let waiting = [];
+const MAX_WAITING = 40, RETRY_FIRST = 3000, RETRY_MAX = 300000;
+let waiting = [], retryDelay = 0, retryAt = 0;
 
 function post(batch) {
     // fetch with keepalive instead of sendBeacon: EasyPrivacy blocks every third-party ping
@@ -294,18 +282,28 @@ function post(batch) {
     };
     const keep = () => {
         waiting.push(batch);
+        waiting.sort((a, b) => a.sent_at - b.sent_at);
         if (waiting.length > MAX_WAITING) waiting.shift();
+        if (Date.now() < retryAt) return;
+        retryDelay = Math.min(RETRY_MAX, Math.max(RETRY_FIRST, retryDelay * 2));
+        // Jittered, so every open tab doesn't come back at once after a restart.
+        retryAt = Date.now() + retryDelay * (0.5 + Math.random() / 2);
     };
     // Retried with fetch, as a beacon would send the page's full address on sites with an unsafe-url policy.
     fetch(COLLECT_URL, request)
         .catch(() => fetch(COLLECT_URL, { ...request, keepalive: false }))
-        .then(response => { if (response.status >= 500 || response.status === 429) keep(); }, keep);
+        .then(response => {
+            if (response.status >= 500 || response.status === 429) return keep();
+            if (!retryDelay) return;
+            retryDelay = retryAt = 0;
+            resend();
+        }, keep);
 }
 
 function resend() {
-    if (!waiting.length || navigator.onLine === false) return;
-    const again = waiting;
-    waiting = [];
+    if (!waiting.length || navigator.onLine === false || Date.now() < retryAt) return;
+    // While sends are failing, only one is tried at a time.
+    const again = waiting.splice(0, retryDelay ? 1 : waiting.length);
     again.forEach(batch => {
         const overtaken = batch.session_id === sessionId && (batch.batch < batchNumber || !sessionExported);
         post({ ...batch, sent_at: Date.now(), end_time: overtaken ? undefined : batch.end_time, summary: overtaken ? undefined : batch.summary });
@@ -313,7 +311,7 @@ function resend() {
 }
 
 setInterval(() => { resend(); sendBatch(false); }, 3000);
-window.addEventListener("online", resend);
+window.addEventListener("online", () => { retryAt = 0; resend(); });
 
 let scroller = null;
 

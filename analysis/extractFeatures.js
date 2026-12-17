@@ -12,7 +12,7 @@ const scrollFeatures = require("./featureModules/scrollFeatures");
 const { clickMatches, formMatches } = require("../server/src/lib/goals");
 const { sourceName } = require("../server/src/lib/sources");
 const { storedTarget } = require("../server/src/lib/privacy");
-const { withNumericEnd } = require("../server/src/lib/visitTimes");
+const { withNumericEnd, visitMs } = require("../server/src/lib/visitTimes");
 
 const SessionSchema = new mongoose.Schema({}, { strict: false });
 const Session = mongoose.model("Session", SessionSchema, "sessions");
@@ -108,7 +108,7 @@ async function run() {
         }));
 
         const mobileMeasures = session => ({
-            duration_ms: session.end_time ? session.end_time - session.start_time : 0,
+            duration_ms: visitMs(session),
             active_ms: basicFeatures.activeMs(session),
             total_events: (session.events || []).length,
             ...mobileFeatures(session),

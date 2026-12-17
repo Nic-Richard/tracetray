@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { pageLabel, pagePath } from "@tracetray/shared";
 import { useSite } from "../state/site";
 import { useSelection } from "../state/selection";
+import { useModal } from "../lib/useModal";
+import { PERIODS } from "../lib/periods";
 
 const SHOWN = 12;
 
@@ -17,16 +19,9 @@ export default function JumpTo({ onClose }: { onClose: () => void }) {
   const { days, choose, setDevice } = useSelection();
   const navigate = useNavigate();
   const { search, pathname } = useLocation();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModal();
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
-
-  useEffect(() => {
-    const box = dialog.current!;
-    if (!box.open) box.showModal();
-    return () => { setTimeout(() => { if (!box.isConnected && opener?.isConnected) opener.focus(); }); };
-  }, [opener]);
 
   function openPage(value: string) {
     if (pathname.startsWith("/pages")) return setPage(value);
@@ -50,7 +45,7 @@ export default function JumpTo({ onClose }: { onClose: () => void }) {
     { name: "Desktop only", hint: "Device", run: () => setDevice("desktop") },
     { name: "Phones only", hint: "Device", run: () => setDevice("mobile") }
   );
-  for (const n of [7, 30, 84]) if (n <= days.length) commands.push({ name: `Last ${n} days`, hint: "Dates", run: () => choose(days.length - n, days.length) });
+  for (const [n, name] of PERIODS) if (n <= days.length) commands.push({ name: `Last ${name}`, hint: "Dates", run: () => choose(days.length - n, days.length) });
   for (const site of sites) if (site.key !== siteKey) commands.push({ name: site.name, hint: "Website", run: () => setSite(site.key) });
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);

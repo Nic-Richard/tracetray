@@ -6,6 +6,8 @@ and on detail screens. The website picker opens a sheet; page details lead with 
 30-day measurements, followed by exploration links, goals and analysis. Account settings
 use grouped rows. Account offers remembered System/Light/Dark appearance and system text sizing.
 `npm run brand -w mobile` also regenerates native icons from the web icon artwork.
+Group colours, the trait scale and change wording come from `packages/shared`, so a change
+there reaches phones with the next app release.
 
 Page controls support Refresh analysis, Refresh all eligible pages and confirmed history
 clearing through the existing scoped permits/quotas and reset API. Pull-to-refresh reloads
@@ -115,7 +117,7 @@ used to validate the mobile flow; production responses and physical phones still
 ## Shared web views
 
 The Trends screen bundles the same `TrafficPanel`, `GoalTrendChart` and `TrendCharts`
-components used by the website, including Chart.js, CSS and Instrument Sans. Native code
+components used by the website, plus `GroupShiftsView`, with Chart.js, CSS and Instrument Sans. Native code
 fetches owned-site data through Clerk and passes only display data and the theme into one
 WebView. The surface has no API bridge, session tokens, remote assets or network access;
 its messages only report readiness, height and display failures. Navigation is blocked.

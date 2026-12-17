@@ -111,6 +111,9 @@ export default function GroupShiftsView({ shifts, device: asked }: { shifts: Gro
   const [arrows, setArrows] = useState(false);
   const wanted = asked ?? picked;
   const device = wanted && shifts[wanted] ? wanted : asked ? undefined : devices[0];
+  if (shifts.needs_refresh) {
+    return <section className="panel"><p className="empty">Refresh the analysis to see how the groups changed. The saved one covers more days than your plan shows.</p></section>;
+  }
   if (!device) {
     return devices.length ? <section className="panel"><p className="empty">No groups to follow over time on {asked === "mobile" ? "phones" : "desktop"}.</p></section> : null;
   }

@@ -70,6 +70,8 @@ export interface DeviceShifts {
 }
 
 export interface GroupShifts {
+  /** The saved analysis covers more days than the plan shows. */
+  needs_refresh?: boolean;
   ran_at: string | null;
   /** The page's goal, when it has one. */
   goal?: string | null;

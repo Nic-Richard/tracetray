@@ -1,17 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useModal } from "../lib/useModal";
 import Icon from "./Icon";
 import PageTree from "./PageTree";
 
 export default function PageSheet({ onClose }: { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
-
-  useEffect(() => {
-    const sheet = dialog.current!;
-    if (!sheet.open) sheet.showModal();
-    // Unmounting an open dialog doesn't hand focus back.
-    return () => { setTimeout(() => { if (!sheet.isConnected && opener?.isConnected) opener.focus(); }); };
-  }, []);
+  const dialog = useModal();
 
   return (
     <dialog ref={dialog} className="sheet" aria-label="Choose a page" onClose={onClose}>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { percent, type AttentionProfile, type Device, type Trace } from "@tracetray/shared";
 import { useThemeVersion } from "../lib/palette";
+import { shortDay } from "../lib/periods";
 import { ease, reducedMotion, tween } from "../lib/motion";
 import { FOOT, tracePainter, type Series } from "../lib/traceDraw";
 import { placeName, sectionAt, traceStory } from "../lib/traceStory";
@@ -14,7 +15,6 @@ const STILL: Record<string, string> = { reached: "going on to it", missed: "not"
 
 type Lens = "split" | "all" | "change";
 
-const day = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
 function seriesFor(trace: Trace, lens: Lens): Series[] {
   if (lens === "split" && trace.goal) {
@@ -185,7 +185,7 @@ export default function TraceView({ trace, data, device, src, pictureFailed }: {
         </div>
         <div className="panel-body trace-key">
           {lens === "split" && trace.goal && <b>{trace.goal.name}</b>}
-          {lens === "change" && trace.change && <b>{trace.change.note || "Your change"}, {day(trace.change.day)}</b>}
+          {lens === "change" && trace.change && <b>{trace.change.note || "Your change"}, {shortDay(trace.change.day)}</b>}
           {series.map(s => <span key={s.key}><i style={{ background: `var(${s.token})` }} />{s.name}, {s.data.visits.toLocaleString()} visits</span>)}
           <span>Line is the middle visit, shading is the crowd</span>
         </div>

@@ -3,7 +3,8 @@
 // at the bottom, or null when the page height is unknown (older visits that never scrolled).
 module.exports = function cursorDepths(events, types = ["mousemove"]) {
     let scrollY = 0;
-    let pageHeight = null;
+    // The height is measured once it settles, which can be after the first movements.
+    let pageHeight = (events || []).find(e => e.type === "page_load" && e.measured === true && e.page_height > 0)?.page_height ?? null;
     const out = [];
     for (const e of events || []) {
         if (e.type === "scroll") {

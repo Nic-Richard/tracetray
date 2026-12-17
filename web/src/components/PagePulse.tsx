@@ -3,12 +3,11 @@ import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useSelection } from "../state/selection";
 import { useLoad } from "../lib/useLoad";
-import { totalsOf, utcToday } from "../lib/periods";
+import { PERIODS, totalsOf, utcToday } from "../lib/periods";
 import { interpretationOf } from "../lib/analysis";
 import Timeline from "./Timeline";
 
 const FEW = 30;
-const PRESETS: [number, string][] = [[7, "7 days"], [30, "30 days"], [84, "12 weeks"]];
 
 const signed = (value: number, digits: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(digits)}`;
 
@@ -73,7 +72,7 @@ export default function PagePulse({ page, timeseries, error, goal, result }: {
         {device !== "mobile" && <span><i style={{ background: "var(--desktop)" }} />Desktop</span>}
         {device !== "desktop" && <span><i style={{ background: "var(--mobile)" }} />Phones</span>}
         <div className="seg" role="group" aria-label="Period">
-          {PRESETS.filter(([n]) => n <= days.length).map(([n, name]) => (
+          {PERIODS.filter(([n]) => n <= days.length).map(([n, name]) => (
             <button key={n} type="button" className={to === days.length && to - from === n ? "on" : ""} aria-pressed={to === days.length && to - from === n} onClick={() => choose(days.length - n, days.length)}>{name}</button>
           ))}
         </div>

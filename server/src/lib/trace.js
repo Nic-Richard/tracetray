@@ -3,7 +3,6 @@ const { Session, PageShot } = require("../db/models");
 const { RECENT_SESSION_LIMIT } = require("../config");
 const { mainGoalFor } = require("./goalHits");
 const { clickMatches, formMatches } = require("./goals");
-const { maskText, maskPath } = require("./privacy");
 const { within } = require("./planView");
 const { screenClock } = require("./visitTimes");
 
@@ -114,8 +113,7 @@ function decisionMoments(reached) {
 
 function goalButton(goal, elements, pageHeight) {
     if (goal?.type !== "click") return null;
-    const el = elements.find(e => clickMatches(goal, { type: "click", target: e })
-        || clickMatches(goal, { type: "click", target: { ...e, text: e.text ? maskText(e.text) : e.text, href: e.href ? maskPath(e.href) : e.href } }));
+    const el = elements.find(e => clickMatches(goal, { type: "click", target: e }));
     return el && el.top + el.height / 2 <= pageHeight ? round((el.top + el.height / 2) / pageHeight) : null;
 }
 

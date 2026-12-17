@@ -18,7 +18,7 @@
   --heat-cool: #4c4cdb;
   --heat-warm: #b03fb0;
   --heat-hot: #d97716;
-  /* Data palette: any two stay 8 or more apart (OKLab x 100) in normal sight, protanopia and deuteranopia. */
+  /* Data palette: one hue per visitor group. Check every pair for protanopia and deuteranopia before changing one. */
   --d1: #4c4cdb;
   --d2: #0a8a94;
   --d3: #9c2468;
@@ -79,7 +79,7 @@ h1, h2, h3, p { margin: 0; }
 .rail { background: var(--rail); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 0; }
 .rail-mark { width: 34px; height: 34px; margin-bottom: 14px; display: block; }
 .rail-mark img { display: block; width: 100%; height: 100%; }
-.rail-link { width: 64px; min-height: 44px; padding: 8px 2px 7px; gap: 3px; justify-items: center; font-size: 11px; line-height: 1.15; border-radius: 10px; display: grid; place-items: center; color: var(--rail-ink); background: none; border: 0; cursor: pointer; text-decoration: none; position: relative; }
+.rail-link { width: 64px; min-height: 44px; padding: 8px 2px 7px; gap: 3px; font-size: 11px; line-height: 1.15; border-radius: 10px; display: grid; place-items: center; color: var(--rail-ink); background: none; border: 0; cursor: pointer; text-decoration: none; position: relative; }
 .rail-link svg { width: 20px; height: 20px; }
 .rail-link:hover { color: #fff; }
 .rail-link.active { background: var(--rail-2); color: #fff; }
@@ -104,13 +104,13 @@ h1, h2, h3, p { margin: 0; }
 .tree-items { overflow-y: auto; padding: 0 10px 18px; flex: 1; }
 .tree-heading { font-size: 13px; font-weight: 600; color: var(--muted); padding: 12px 8px 4px; }
 .tree-empty { padding: 8px; color: var(--muted); font-size: 14px; }
-.tree-row { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto auto; align-items: center; gap: 11px; padding: 8px 9px; border-radius: 9px; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; color: var(--ink-2); }
+.tree-row { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 9px; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; color: var(--ink-2); }
 .tree-row:hover { background: var(--panel); }
 .tree-row.active { background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 6px 16px -10px rgba(28, 32, 48, .35); }
 .tree-row b { display: block; font-weight: 500; font-size: 15px; color: var(--ink); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-row.active b { font-weight: 700; }
 .tree-row small { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tree-row .count { color: var(--muted); font-size: 13px; font-weight: 600; }
+.tree-row .count { min-width: 30px; text-align: right; color: var(--muted); font-size: 13px; font-weight: 600; }
 .heat { width: 6px; height: 26px; border-radius: 3px; }
 .tree-child { margin-left: 22px; width: calc(100% - 22px); padding: 5px 9px; }
 .tree-child.chosen { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
@@ -243,7 +243,6 @@ p.who-lever { color: var(--ink); font-size: 14px; border-left: 2px solid var(--l
 .who-goal small b { color: var(--ink); }
 .who-goal small b.good { color: var(--good); }
 .who-goal small b.bad { color: var(--danger); }
-.who-note { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 .dot { width: 12px; height: 12px; border-radius: 4px; display: inline-block; flex-shrink: 0; }
 .ask-link { justify-self: start; background: none; border: 0; padding: 0; color: var(--link); font-weight: 600; font-size: 14px; cursor: pointer; }
 .ask-link:hover { text-decoration: underline; }
@@ -349,10 +348,6 @@ p.tab-intro { max-width: 80ch; }
 .phone-depth span { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 12px; font-weight: 600; background: var(--panel); border-radius: 5px; padding: 1px 6px; }
 .phone-attention .facts { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .phone-attention .facts p { grid-column: 1 / -1; }
-.group-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.group-chips span { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; }
-.group-chips i { width: 9px; height: 9px; border-radius: 50%; }
-.group-chips b { color: var(--muted); font-weight: 600; }
 .zones { display: grid; gap: 14px; }
 .zone { display: grid; grid-template-columns: 110px minmax(0, 1fr) 52px; gap: 12px; align-items: center; font-size: 14.5px; }
 .zone b { text-align: right; font-size: 16px; }
@@ -375,14 +370,11 @@ p.tab-intro { max-width: 80ch; }
 .goal-what b { font-size: 15.5px; color: var(--ink); }
 .goal-what small { font-size: 13.5px; color: var(--muted); }
 .goal-what select { font: inherit; font-weight: 700; color: var(--ink); background: transparent; border: 0; border-bottom: 1px dashed var(--line-2); padding: 0 2px 0 0; margin-left: -4px; cursor: pointer; }
-.goal-what small .sep { margin: 0 7px; }
 .goal-line.empty-goal { display: block; font-size: 14.5px; color: var(--muted); }
 .group-goal { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .group-goal small { font-size: 13px; color: var(--muted); }
 
 /* Goal results */
-.win-banner { margin: 0 0 14px; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--good) 12%, var(--panel)); color: var(--ink); }
-.win-banner b { color: var(--good); }
 .goal-trend .panel-body { display: grid; gap: 14px; }
 .goal-plot { position: relative; height: 150px; margin-top: 12px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: end; border-bottom: 1px solid var(--line); }
 .goal-bar { display: block; border: 0; padding: 0; cursor: pointer; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--goal) 45%, var(--panel)); min-height: 0; }
@@ -427,7 +419,6 @@ p.tab-intro { max-width: 80ch; }
 .click-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .click-text b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .click-text small { color: var(--muted); font-size: 13px; }
-.attention-phone { display: grid; gap: 12px; }
 .locked-panel { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 48px 24px; }
 .locked-panel svg { color: var(--muted); }
 .locked-panel p { color: var(--ink-2); max-width: 52ch; }
@@ -644,7 +635,7 @@ td.strong { font-weight: 700; }
 .trace-waiting { min-height: 560px; display: grid; place-items: center; }
 @keyframes arrive { from { opacity: 0.35; } }
 .frame > .content, .merged-tabs { animation: arrive 160ms ease-out; }
-@media (max-width: 900px) { .trace-bar { padding: 0 16px 12px; } .trace-say { margin: 0 16px 14px; } .trace-play > span { flex-basis: 100%; } .trace-sections th, .trace-sections td { padding: 9px 10px; } }
+@media (max-width: 900px) { .trace-play > span { flex-basis: 100%; } .trace-sections th, .trace-sections td { padding: 9px 10px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } .frame > .content, .merged-tabs { animation: none; } .type-card { transition: none; } }
 .account-deletion { max-width: 700px; margin: 0 auto; }
 .account-deletion a { color: var(--link); }
@@ -711,7 +702,6 @@ td.strong { font-weight: 700; }
 /* Linked dates and Jump to */
 .spark { width: 38px; height: 16px; overflow: visible; }
 .spark polyline { fill: none; stroke: var(--d1); stroke-width: 1.5; }
-.tree-row .count { text-align: right; }
 .tree-child .heat + span { grid-column: 2 / 4; }
 .pulse.waiting { min-height: 290px; display: grid; place-items: center; }
 .pulse-figures { display: flex; flex-wrap: wrap; gap: 12px 38px; padding: 15px 16px 6px; }
@@ -754,5 +744,3 @@ td.strong { font-weight: 700; }
 .group-table th.clicks-head { min-width: 92px; }
 @media (hover: none) and (min-width: 901px) { .tree .spark { display: none; } }
 @media (max-width: 900px) { .pulse-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; } .pulse-split { width: 100%; } }
-.tree .tree-row { column-gap: 8px; }
-.tree-row .count { min-width: 30px; }

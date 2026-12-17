@@ -171,3 +171,7 @@ const send = window.fetch; window.fetch = (url, options) => (options.keepalive ?
         server.close();
     }
 });
+
+test("the tracker is plain ASCII, as it runs under whatever encoding the customer's page has", () => {
+    assert.ok(fs.readFileSync(trackerFile).every(byte => byte < 128));
+});

@@ -13,7 +13,7 @@ export const useClerk = () => ({ signOut });
 export function UserButton() {
   return (
     <span title="Signed in as the local demo store" role="img" aria-label="Signed in as the local demo store"
-      style={{ width: 28, height: 28, borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--d3)", color: "#1c2030", fontWeight: 700, fontSize: 13 }}>
+      style={{ width: 28, height: 28, borderRadius: "50%", display: "grid", placeItems: "center", background: "#d95a9c", color: "#1c2030", fontWeight: 700, fontSize: 13 }}>
       D
     </span>
   );

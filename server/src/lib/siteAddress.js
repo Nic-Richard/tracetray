@@ -38,4 +38,14 @@ function onSite(address, home) {
     }
 }
 
-module.exports = { ownAddress, siteDomain, siteHome, onSite };
+/** Another site or port. A subdomain isn't, so it keeps the pictures it has. */
+function offSite(address, home) {
+    try {
+        const url = new URL(address);
+        return url.port !== home.port || getRegistrableDomain(url.hostname) !== getRegistrableDomain(home.hostname);
+    } catch {
+        return true;
+    }
+}
+
+module.exports = { ownAddress, siteDomain, siteHome, onSite, offSite };

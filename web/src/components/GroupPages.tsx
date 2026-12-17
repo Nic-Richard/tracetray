@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { compactNumber, pageLabel, type GroupMember, type MemberSort } from "@tracetray/shared";
 import { useApi } from "../api";
@@ -26,6 +26,8 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [moreError, setMoreError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const listed = useRef(0);
 
   useEffect(() => { setQuery(member ?? ""); setSearch(member ?? ""); }, [member]);
 
@@ -40,6 +42,9 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
 
   useEffect(() => {
     let cancelled = false;
+    listed.current++;
+    setLoadingMore(false);
+    setMoreError("");
     setLoading(true);
     setError("");
     api.groupMembers(siteKey, page, { ...(allTime ? {} : range), sort, q: search, limit: PAGE_SIZE })
@@ -49,10 +54,13 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
   }, [api, siteKey, page, allTime, range, sort, search]);
 
   function loadMore() {
+    const list = listed.current;
     setMoreError("");
+    setLoadingMore(true);
     api.groupMembers(siteKey, page, { ...(allTime ? {} : range), sort, q: search, limit: PAGE_SIZE, offset: rows.length })
-      .then(result => setRows(current => [...current, ...result.rows]))
-      .catch(err => setMoreError(err.message));
+      .then(result => { if (list === listed.current) setRows(current => [...current, ...result.rows]); })
+      .catch(err => { if (list === listed.current) setMoreError(err.message); })
+      .finally(() => { if (list === listed.current) setLoadingMore(false); });
   }
 
   const max = Math.max(1, ...rows.map(r => r.sessions));
@@ -74,7 +82,7 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
           )}
           <div className="seg" role="group" aria-label="Time range">
             <button type="button" className={allTime ? "" : "on"} aria-pressed={!allTime} onClick={() => setAllTime(false)} title={label}>These dates</button>
-            <button type="button" className={allTime ? "on" : ""} aria-pressed={allTime} onClick={() => setAllTime(true)}>All time</button>
+            <button type="button" className={allTime ? "on" : ""} aria-pressed={allTime} onClick={() => setAllTime(true)} title="As far back as your plan keeps">All history</button>
           </div>
         </div>
       </div>
@@ -110,7 +118,7 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
           <a className="link-button" href="/billing">Search all of them with Pro</a>
         </div>
       ) : rows.length < total && (
-        <div className="panel-foot"><button type="button" className="link-button" onClick={loadMore}>Show {Math.min(PAGE_SIZE, total - rows.length)} more of {total.toLocaleString()}</button></div>
+        <div className="panel-foot"><button type="button" className="link-button" onClick={loadMore} disabled={loading || loadingMore}>Show {Math.min(PAGE_SIZE, total - rows.length)} more of {total.toLocaleString()}</button></div>
       )}
     </section>
   );

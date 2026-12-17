@@ -1,7 +1,7 @@
 const { Session } = require("../db/models");
 const logger = require("./logger");
 const { RECENT_SESSION_LIMIT } = require("../config");
-const { storedClickLabel } = require("./privacy");
+const { storedClickLabel, storedTarget } = require("./privacy");
 const { within } = require("./planView");
 
 // Across a page group one link points somewhere different on each page, so there it goes by its label.
@@ -36,9 +36,10 @@ async function getClickSummary(siteKey, page, limit = 15, view = null) {
                 const text = (storedClickLabel(e) || "").slice(0, 40).trim();
                 if (!text) continue;
                 const tag = (target ? target.tag : e.tag) || "?";
-                const href = target?.href || null;
+                const stored = storedTarget(e);
+                const href = stored?.href || null;
                 const key = href ? `href::${href}` : `${String(tag).toLowerCase()}::${text}`;
-                if (!counts[key]) counts[key] = { text, tag, href, id: target?.id || null, count: 0 };
+                if (!counts[key]) counts[key] = { text, tag, href, id: stored?.id || null, count: 0 };
                 counts[key].count++;
             }
         }

@@ -6,7 +6,7 @@ const { Account, Session, AnalysisResult, PageDay } = require("../db/models");
 const { getSessionCounts, latestAnalysis, getTimeseries, getUxTrends, getPages, getPagesDaily, getJourney } = require("../lib/siteData");
 const { groupSizes } = require("../lib/pageDays");
 const { resolveSiteKey } = require("../lib/siteAccount");
-const { lockedPages, isPageLocked } = require("../lib/limits");
+const { lockedPages } = require("../lib/limits");
 const { viewFor, within, daysShown } = require("../lib/planView");
 const { getClickSummary } = require("../lib/clickSummary");
 const { refuseDemo } = require("../lib/demo");
@@ -46,9 +46,6 @@ router.get("/api/stats", requireAuth(), async (req, res) => {
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
         const page   = req.query.page || "all";
-        if (await isPageLocked(account, siteKey, page)) {
-            return res.status(403).json({ error: "this page is past your plan's page limit for this month", limit_reached: "pages" });
-        }
         const view = await viewFor(account, siteKey);
         const counts = await getSessionCounts(siteKey, page, view);
         const lastResult = await latestAnalysis(siteKey, page, view);
@@ -201,14 +198,12 @@ router.get("/api/group-shifts", requireAuth(), async (req, res) => {
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
         const page = req.query.page || "all";
-        if (await isPageLocked(account, siteKey, page)) {
-            return res.status(403).json({ error: "this page is past your plan's page limit for this month", limit_reached: "pages" });
-        }
         // latestAnalysis rebuilds the group names on read, so the map and the cards always agree.
         const view = await viewFor(account, siteKey);
         const latest = await latestAnalysis(siteKey, page, view);
         // The map replays every day the analysis read, which can be more than the plan shows after a downgrade.
-        if (!latest || (view.historyDays && (latest.scope?.window_days ?? 90) > view.historyDays)) return res.json({ ran_at: null, goal: null, changes: [], desktop: null, mobile: null });
+        const tooLong = Boolean(latest && view.historyDays && (latest.scope?.window_days ?? 90) > view.historyDays);
+        if (!latest || tooLong) return res.json({ ran_at: null, goal: null, changes: [], desktop: null, mobile: null, ...(tooLong ? { needs_refresh: true } : {}) });
         const site = account.sites?.find(s => s.key === siteKey);
         const changes = (site?.page_changes || []).filter(c => c.page === page).map(c => ({ day: c.day, note: c.note || null }));
         res.json({
@@ -253,9 +248,6 @@ router.get("/api/trace", requireAuth(), async (req, res) => {
 
         const { page } = req.query;
         if (typeof page !== "string" || !page) return res.status(400).json({ error: "page is required" });
-        if (await isPageLocked(account, siteKey, page)) {
-            return res.status(403).json({ error: "this page is past your plan's page limit for this month", limit_reached: "pages" });
-        }
         const site = account.sites?.find(s => s.key === siteKey);
         if (!site) return res.status(403).json({ error: "website not available" });
 

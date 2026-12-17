@@ -6,18 +6,35 @@ function withNumericEnd(session) {
 }
 
 function screenClock(session) {
-    const away = [];
-    let from = null;
-    for (const e of session.events || []) {
-        if (e.type === "hidden" && from === null) from = e.timestamp;
-        else if (e.type === "shown" && from !== null) { away.push([from, e.timestamp]); from = null; }
-    }
-    if (from !== null) away.push([from, Infinity]);
     const start = Number(session.start_time);
+    // Batches can be stored out of order, and anyone can send thousands of toggles.
+    const toggles = (session.events || []).filter(e => e.type === "hidden" || e.type === "shown").sort((a, b) => a.timestamp - b.timestamp);
+    const from = [], to = [], goneBefore = [];
+    let hidden = null, total = 0;
+    const close = until => {
+        const begins = Math.max(start, hidden);
+        if (until > begins) {
+            from.push(begins);
+            to.push(until);
+            goneBefore.push(total);
+            total += until - begins;
+        }
+        hidden = null;
+    };
+    for (const e of toggles) {
+        if (e.type === "hidden" && hidden === null) hidden = e.timestamp;
+        else if (e.type === "shown" && hidden !== null) close(e.timestamp);
+    }
+    if (hidden !== null) close(Infinity);
     return at => {
-        let gone = 0;
-        for (const [a, b] of away) gone += Math.max(0, Math.min(at, b) - Math.max(start, a));
-        return at - start - gone;
+        let low = 0, high = from.length;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (from[middle] < at) low = middle + 1;
+            else high = middle;
+        }
+        const i = low - 1;
+        return at - start - (i < 0 ? 0 : goneBefore[i] + Math.min(at, to[i]) - from[i]);
     };
 }
 

@@ -6,7 +6,7 @@ const path = require("path");
 const { Account, Session, PageShot } = require("../db/models");
 const logger = require("./logger");
 const { maskPath } = require("./privacy");
-const { siteHome, onSite } = require("./siteAddress");
+const { siteHome, onSite, offSite } = require("./siteAddress");
 
 const SHOT_DIR = process.env.PAGESHOT_DIR || path.join(__dirname, "..", "..", "..", "shots");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -172,7 +172,7 @@ async function takeShots(siteKey, page) {
     if (home) home = new URL(local(home.origin));
     if (address) address = local(address);
     const saved = await PageShot.find({ site_key: siteKey, page, file: { $ne: null } }, { address: 1 }).lean();
-    const foreign = saved.filter(s => s.address && home && !onSite(local(s.address), home)).map(s => s._id);
+    const foreign = saved.filter(s => s.address && home && offSite(local(s.address), home)).map(s => s._id);
     if (foreign.length) await removeShots({ site_key: siteKey, _id: { $in: foreign } });
     for (const device of Object.keys(DEVICES)) {
         const taken_at = new Date();

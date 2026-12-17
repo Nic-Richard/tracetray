@@ -1,6 +1,6 @@
 # TraceTray
 
-TraceTray uses machine learning to give site owners real behavioural insight while staying privacy-friendly and lightweight: no cookies, nothing stored on visitors' devices, no performance hit, and two lines to install.
+TraceTray uses machine learning to give site owners real behavioural insight while staying privacy-friendly and lightweight: no cookies, nothing stored on visitors' devices, a tracker of about 5 KB, and two lines to install.
 
 A small tracker records how visitors move, scroll, pause and click. The server groups visits that behave alike, checks each group against the page's goal, and shows what the visits that reached it did differently, so site owners can see what to change and why.
 
@@ -22,9 +22,11 @@ A small tracker records how visitors move, scroll, pause and click. The server g
 - Ask: plain-English questions answered by Claude, which looks up the site's own pages, traffic, clicks,
   journeys and analysis history through read-only tools scoped to that website
 - cursor attention, mobile reading attention, and interaction summaries
+- a chart of how visitors move down each page over time, with the goal and before and after comparisons
+- one choice of dates and device that follows you around the page views and is kept in the address
 - multiple website keys per account
-- website rename, removal, and key rotation
-- root-domain locking for tracker keys
+- website rename and removal
+- tracker keys that only work on their own website
 - Clerk authentication with Google sign-in
 - light and dark dashboard themes
 - Privacy Policy and Terms of Service pages
@@ -33,7 +35,10 @@ A small tracker records how visitors move, scroll, pause and click. The server g
 
 Each website uses its own TraceTray key.
 
-A key binds to the first root domain that sends valid tracking data. It can then be used across all pages and subdomains on that website.
+When a website has a saved address, only that domain can claim its key. Without one, the key binds to the first
+root domain that sends valid tracking data. It then works across all pages and subdomains on that website.
+
+On shared hosts such as `myshopify.com` and `github.io`, each customer's subdomain counts as its own website.
 
 These share one key:
 
@@ -71,8 +76,8 @@ Client-side route changes are detected automatically. History API navigation, br
 
 ### Refresh this page
 
-- first 3 refreshes each UTC day run immediately
-- later refreshes are limited to once every 30 minutes
+- first 10 refreshes each UTC day run immediately
+- later refreshes are limited to once every 10 minutes
 
 ### Refresh all pages
 
@@ -96,15 +101,20 @@ tracetray/
 │   └── nginx.conf
 ├── dev/
 │   └── demo/
+├── docker/
 ├── ml/
 │   └── analyze.py
+├── mobile/
+├── packages/
+│   └── shared/
 ├── scripts/
 │   ├── build-tracker.js
 │   └── deploy.sh
-└── server/
-    ├── public/
-    ├── package.json
-    └── server.js
+├── server/
+│   ├── public/
+│   ├── package.json
+│   └── server.js
+└── web/
 ```
 
 ## Checks
@@ -130,7 +140,7 @@ failed extraction stops the analysis before any old dataset can be reused.
 - PM2 for production deployment
 - Nginx for production deployment
 - Clerk account
-- Anthropic API key for generated summaries
+- Anthropic API key for Ask (optional)
 
 ## Local demo
 
@@ -170,8 +180,8 @@ The dashboard reloads as you edit. After changing server code, run `docker compo
 (on Windows, file changes don't reach the container as events).
 
 MongoDB is on port `27018` on the host, so it doesn't clash with a local install, and all ports bind to
-localhost. The repository's
-own `.env` is never mounted into the containers.
+localhost.
+The repository's own `.env` is never mounted into the containers.
 
 ## Local setup without Docker
 
@@ -218,7 +228,8 @@ ANTHROPIC_API_KEY
 question allowance, and each person can ask up to 100 questions a day.
 
 `RAW_EVENT_RETENTION_DAYS` deletes raw cursor events (keeping session summaries) from sessions older than that many
-days. It's off when empty.
+days. `SESSION_RETENTION_DAYS` deletes whole sessions after that many days and keeps the daily counts. Both are
+off when empty. The production example sets 90 and 396, which is what the privacy policy describes.
 
 ## Authentication
 

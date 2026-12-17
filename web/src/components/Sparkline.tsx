@@ -1,4 +1,6 @@
-export default function Sparkline({ values, width = 38, height = 16 }: { values: number[]; width?: number; height?: number }) {
+const width = 38, height = 16;
+
+export default function Sparkline({ values }: { values: number[] }) {
   if (values.length < 2) return <span className="spark" />;
   const top = Math.max(1, ...values);
   return (

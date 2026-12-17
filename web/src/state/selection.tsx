@@ -17,6 +17,7 @@ interface Selection {
   range: { from: string; to: string };
   preview: (from: number, to: number) => void;
   choose: (from: number, to: number) => void;
+  cancel: () => void;
   device: DeviceFilter;
   setDevice: (device: DeviceFilter) => void;
   group: number | null;
@@ -58,6 +59,7 @@ export function SelectionProvider({ children }: { children: ReactNode }) {
     label: `${shortDay(days[from])} to ${shortDay(days[to - 1])}`,
     range: useMemo(() => ({ from: days[savedFrom], to: days[savedTo - 1] }), [days, savedFrom, savedTo]),
     preview: (a, b) => setDraft([a, b]),
+    cancel: () => setDraft(null),
     choose: (a, b) => {
       setDraft(null);
       change(next => {

@@ -12,6 +12,7 @@ import { useSelection } from "../state/selection";
 import { utcToday } from "../lib/periods";
 
 const PREVIEW = 3;
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 function Row({ item, visits, trend, showPath, max, active, pinned, onPick, onPin }: {
   item: PageSummary; visits: number; trend: number[]; showPath: boolean; max: number; active: boolean; pinned: boolean; onPick: () => void; onPin: () => void;
@@ -39,7 +40,7 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
   const api = useApi();
   const { site, siteKey, pages, pagesError, page, setPage, pins, togglePin } = useSite();
   const navigate = useNavigate();
-  const { pathname, search } = useLocation();
+  const { search } = useLocation();
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [members, setMembers] = useState<Record<string, GroupMember[]>>({});
@@ -59,17 +60,25 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
     return () => { cancelled = true; };
   }, [api, siteKey, page, pages, members, range]);
 
+  const series = useMemo(() => new Map((pages || []).map(({ page: name, daily }) => [
+    name, daily?.desktop.map((value, i) => (device === "all" ? value + daily.mobile[i] : daily[device][i]))
+  ])), [pages, device]);
   const byPage = useMemo(() => new Map((pages || []).map(item => {
-    const daily = item.daily;
-    if (!daily) return [item.page, { visits: item.sessions, trend: [] as number[] }];
-    const count = daily.desktop.map((value, i) => (device === "all" ? value + daily.mobile[i] : daily[device][i]));
-    let visits = 0;
-    for (let i = from; i < to; i++) visits += count[i] ?? 0;
+    const count = series.get(item.page);
+    if (!count) return [item.page, { visits: item.sessions, trend: [] as number[] }];
     const trend: number[] = [];
-    for (let end = days[days.length - 1] === utcToday() ? count.length - 1 : count.length; end >= 7; end -= 7) trend.unshift(count.slice(end - 7, end).reduce((a, b) => a + b, 0));
-    return [item.page, { visits, trend }];
-  })), [pages, days, from, to, device]);
+    for (let end = days[days.length - 1] === utcToday() ? count.length - 1 : count.length; end >= 7; end -= 7) trend.unshift(sum(count.slice(end - 7, end)));
+    return [item.page, { visits: sum(count.slice(from, to)), trend }];
+  })), [pages, series, days, from, to]);
   const max = useMemo(() => Math.max(1, ...[...byPage.values()].map(counts => counts.visits)), [byPage]);
+  // The order waits for the drag to end, so rows don't jump under it.
+  const committed = useMemo(() => {
+    const first = days.indexOf(range.from), after = days.indexOf(range.to) + 1;
+    return new Map((pages || []).map(item => {
+      const count = series.get(item.page);
+      return [item.page, count ? sum(count.slice(first, after)) : item.sessions];
+    }));
+  }, [pages, series, days, range]);
   const sharedNames = useMemo(() => {
     const seen = new Set<string>(), shared = new Set<string>();
     for (const name of (pages || []).map(p => pageLabel(p.page))) (seen.has(name) ? shared : seen).add(name);
@@ -77,8 +86,9 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
   }, [pages]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (pages || []).filter(p => !q || pageLabel(p.page).toLowerCase().includes(q) || pagePath(p.page).toLowerCase().includes(q));
-  }, [pages, query]);
+    return (pages || []).filter(p => !q || pageLabel(p.page).toLowerCase().includes(q) || pagePath(p.page).toLowerCase().includes(q))
+      .sort((a, b) => (committed.get(b.page) ?? 0) - (committed.get(a.page) ?? 0));
+  }, [pages, query, committed]);
 
   const pinned = filtered.filter(p => pins.includes(p.page));
   const groups = filtered.filter(p => !pins.includes(p.page) && isPageGroup(p.page));
@@ -86,12 +96,6 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
 
   function pick(value: string) {
     setPage(value);
-    if (!pathname.startsWith("/pages")) {
-      const next = new URLSearchParams(search);
-      next.set("site", siteKey);
-      next.set("page", value);
-      navigate({ pathname: "/pages", search: `?${next}` });
-    }
     onPicked?.();
   }
 
@@ -114,6 +118,13 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
     onPicked?.();
   }
 
+  function showGroup() {
+    const params = new URLSearchParams(search);
+    params.delete("member");
+    navigate({ pathname: "/pages", search: `?${params}` });
+    onPicked?.();
+  }
+
   function renderRows(list: PageSummary[]) {
     return list.map(item => (
       <div key={item.page}>
@@ -121,14 +132,14 @@ export default function PageTree({ onPicked }: { onPicked?: () => void }) {
         {item.page === page && isPageGroup(item.page) && (members[item.page] || []).map(member => (
           <button key={member.path} type="button" className={`tree-row tree-child${member.path === chosenMember ? " chosen" : ""}`} aria-pressed={member.path === chosenMember}
             onClick={() => showMember(member.path)} title={`${member.path}: find it in this group's pages`}>
-            <span className="heat" style={{ background: heatColor(member.sessions, max) }} />
+            <span className="heat" style={{ background: heatColor(device === "all" ? member.sessions : member[device], max) }} />
             <span><b>{nameInGroup(item.page, member.path)}</b></span>
-            <span className="count num">{compactNumber(member.sessions)}</span>
+            <span className="count num">{compactNumber(device === "all" ? member.sessions : member[device])}</span>
           </button>
         ))}
         {item.page === page && membersFailed === page && <p className="tree-empty" role="status">This group's pages didn't load.</p>}
-        {item.page === page && isPageGroup(item.page) && (item.pages_in_group || 0) > PREVIEW && (
-          <button type="button" className="link-button tree-more" onClick={() => { navigate({ pathname: "/pages", search }); onPicked?.(); }}>
+        {item.page === page && !item.locked && isPageGroup(item.page) && (item.pages_in_group || 0) > PREVIEW && (
+          <button type="button" className="link-button tree-more" onClick={showGroup}>
             All {item.pages_in_group?.toLocaleString()} {pageLabel(item.page).toLowerCase()}
           </button>
         )}

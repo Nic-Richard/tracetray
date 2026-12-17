@@ -4,14 +4,14 @@ import { MIN_DAYS, useSelection } from "../state/selection";
 import { shortDay, utcToday } from "../lib/periods";
 
 const HEIGHT = 150, TOP = 18, AXIS = 22;
-const GRAB_PX = 12;
+const GRAB_PX = 12, CHAR_PX = 7;
 // A press shorter than this is a click, not a new period.
 const DRAG_DAYS = 3;
 
 type Drag = { mode: "from" | "to" | "move" | "new"; at: number; from: number; to: number; latest: [number, number] | null };
 
 export default function Timeline({ series, changes }: { series: DayCount[]; changes: { day: string; note: string | null }[] }) {
-  const { days, from, to, label, device, preview, choose } = useSelection();
+  const { days, from, to, label, device, preview, choose, cancel } = useSelection();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [over, setOver] = useState<number | null>(null);
@@ -74,6 +74,11 @@ export default function Timeline({ series, changes }: { series: DayCount[]; chan
     drag.current = null;
   }
 
+  function abandon() {
+    if (drag.current) cancel();
+    drag.current = null;
+  }
+
   function nudge(edge: "from" | "to", event: KeyboardEvent) {
     const by = event.shiftKey ? 7 : 1;
     const step = { ArrowLeft: -by, ArrowDown: -by, ArrowRight: by, ArrowUp: by, Home: -n, End: n }[event.key];
@@ -85,6 +90,10 @@ export default function Timeline({ series, changes }: { series: DayCount[]; chan
 
   const marks = changes.map(change => ({ ...change, at: days.indexOf(change.day) })).filter(change => change.at >= 0).sort((a, b) => a.at - b.at);
   const named = marks[marks.length - 1];
+  const nameOnLeft = Boolean(named) && x(named.at + 0.5) > width / 2;
+  const nameText = named ? named.note || "Your change" : "";
+  const nameRoom = named ? Math.max(4, Math.floor((nameOnLeft ? x(named.at + 0.5) : width - x(named.at + 0.5)) / CHAR_PX) - 1) : 0;
+  const nameShown = nameText.length > nameRoom ? `${nameText.slice(0, nameRoom - 1)}…` : nameText;
   const tickEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.min(4, Math.floor(width / 110)))));
   const handle = (edge: "from" | "to") => {
     const at = edge === "from" ? from : to;
@@ -103,16 +112,14 @@ export default function Timeline({ series, changes }: { series: DayCount[]; chan
     <div className="timeline" ref={box}>
       {width > 0 && (
         <svg width={width} height={HEIGHT + AXIS} role="group" aria-label={`Visits by day, ${label} chosen. Drag or use the two sliders to change the dates.`}
-          onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onPointerLeave={() => setOver(null)}>
+          onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerCancel={abandon} onPointerLeave={() => setOver(null)}>
           <path d={drawn.desktopArea} className="area desktop" />
           <path d={drawn.phoneArea} className="area phones" />
           {drawn.partial && <rect className="today" x={x(n - 1) + 1} width={Math.max(2, x(1) - 2)} y={drawn.y(drawn.stack[n - 1])} height={HEIGHT - drawn.y(drawn.stack[n - 1])} />}
           <rect className="outside" x={0} y={0} width={x(from)} height={HEIGHT} />
           <rect className="outside" x={x(to)} y={0} width={Math.max(0, width - x(to))} height={HEIGHT} />
           {marks.map((change, i) => <line key={i} className="change" x1={x(change.at + 0.5)} x2={x(change.at + 0.5)} y1={8} y2={HEIGHT}><title>{`${shortDay(change.day)}: ${change.note || "Your change"}`}</title></line>)}
-          {named && (x(named.at + 0.5) > width / 2
-            ? <text className="change-name" x={x(named.at + 0.5) - 5} y={12} textAnchor="end">{named.note || "Your change"}</text>
-            : <text className="change-name" x={x(named.at + 0.5) + 5} y={12}>{named.note || "Your change"}</text>)}
+          {named && <text className="change-name" x={x(named.at + 0.5) + (nameOnLeft ? -5 : 5)} y={12} textAnchor={nameOnLeft ? "end" : "start"}>{nameShown}</text>}
           {over !== null && <line className="cross" x1={x(over + 0.5)} x2={x(over + 0.5)} y1={TOP} y2={HEIGHT} />}
           {handle("from")}
           {handle("to")}
