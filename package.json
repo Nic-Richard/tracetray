@@ -7,6 +7,8 @@
     "packages/shared"
   ],
   "scripts": {
+    "demo": "COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/demo/compose.yml up -d --build --wait && echo 'Open http://localhost:5173/app/'",
+    "demo:stop": "COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/demo/compose.yml down",
     "dev:web": "npm run dev -w web",
     "build:web": "npm run build -w web",
     "check:web": "npm run check -w web",

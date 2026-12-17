@@ -28,6 +28,10 @@ jobs:
       - run: npm ci
       - name: Dashboard types and build
         run: npm run build:web
+      - name: Demo mode stays out of production
+        run: node --test dev/demo/demo.test.cjs
+        env:
+          DEMO_REQUIRE_BUILD: '1'
       - name: Mobile types and connection tests
         run: npm run check:mobile && npm test -w mobile && npm test -w packages/shared
       - name: Android bundle

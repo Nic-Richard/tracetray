@@ -11,6 +11,8 @@ mobile/ios/
 mobile/.expo/
 mobile/dist/
 mobile/generated/
+dev/
+docs/
 mobile/store/
 server/
 analysis/

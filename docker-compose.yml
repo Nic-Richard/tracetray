@@ -3,7 +3,7 @@ services:
   mongo:
     image: mongo:7.0.14
     ports:
-      - '27018:27017'
+      - '127.0.0.1:27018:27017'
     volumes:
       - mongodata:/data/db
     healthcheck:
@@ -27,7 +27,8 @@ services:
       PAGESHOT_ALLOW_PRIVATE: '1'
       PAGESHOT_LOCALHOST: host.docker.internal
     ports:
-      - '5000:5000'
+      # A phone on your network needs TRACETRAY_BIND=0.0.0.0.
+      - '${TRACETRAY_BIND:-127.0.0.1}:5000:5000'
     depends_on:
       mongo:
         condition: service_healthy
@@ -50,14 +51,17 @@ services:
       VITE_API_PROXY: http://server:5000
       VITE_POLL: '1'
     ports:
-      - '5173:5173'
+      - '127.0.0.1:5173:5173'
     depends_on:
       - server
     volumes:
-      - ./:/repo
+      # Only what the dashboard needs, so the live .env in the repo root never reaches this container either.
+      - ./package.json:/repo/package.json:ro
+      - ./package-lock.json:/repo/package-lock.json:ro
+      - ./web:/repo/web
+      - ./packages:/repo/packages
       - /repo/node_modules
       - /repo/web/node_modules
-      - /repo/mobile/node_modules
 
 volumes:
   mongodata:

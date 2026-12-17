@@ -47,7 +47,8 @@ npm run dev:mobile
 Development finds the API at Metro's host on port 5000, falling back to
 `http://10.0.2.2:5000` for the Android emulator. To choose another address, set
 `EXPO_PUBLIC_API_URL` in `mobile/.env`; see `.env.example`. A phone needs the PC's LAN
-address and access to ports 5000 and 8081. Restart Metro after changing the address.
+address and access to ports 5000 and 8081. Docker binds to localhost by default, so for a phone start
+it with `TRACETRAY_BIND=0.0.0.0 docker compose up`. Restart Metro after changing the address.
 The app reads the matching Clerk publishable key from the server's public config;
 never copy a Clerk secret key into the mobile environment.
 

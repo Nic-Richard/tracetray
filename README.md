@@ -94,6 +94,8 @@ tracetray/
 │   └── output/
 ├── deploy/
 │   └── nginx.conf
+├── dev/
+│   └── demo/
 ├── ml/
 │   └── analyze.py
 ├── scripts/
@@ -129,6 +131,21 @@ failed extraction stops the analysis before any old dataset can be reused.
 - Clerk account
 - Anthropic API key for generated summaries
 
+## Local demo
+
+The quickest way to see the dashboard is the demo. It runs in Docker, so you don't need an account or any keys.
+
+```bash
+npm run demo
+```
+
+Then open `http://localhost:5173/app/` to use the dashboard as the seeded Morrowpine store. Starting takes a
+minute or two because the store is rebuilt each time, and dashboard edits reload as you save.
+
+The demo is for local use and isn't part of production builds. It doesn't read `.env` or reach the internet,
+which also means Ask, email, billing and alerts don't work in it. It shares port 5173 with the normal dev stack,
+so stop that first. When you're done, `npm run demo:stop` removes the demo.
+
 ## Local setup with Docker
 
 Docker runs MongoDB, the server with the Python analysis, and the React dashboard.
@@ -151,7 +168,8 @@ Docker runs MongoDB, the server with the Python analysis, and the React dashboar
 The dashboard reloads as you edit. After changing server code, run `docker compose restart server`
 (on Windows, file changes don't reach the container as events).
 
-MongoDB is on port `27018` on the host, so it doesn't clash with a local install. The repository's
+MongoDB is on port `27018` on the host, so it doesn't clash with a local install, and all ports bind to
+localhost. The repository's
 own `.env` is never mounted into the containers.
 
 ## Local setup without Docker
