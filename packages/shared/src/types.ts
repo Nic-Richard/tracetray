@@ -518,6 +518,35 @@ export interface SectionAttention {
   callouts: string[];
 }
 
+export interface TraceCohort {
+  visits: number;
+  /** Flat [step, row, visits] triples; cells under the visit floor are absent. */
+  cells: number[];
+  mid: (number | null)[];
+  here: number[];
+}
+
+export interface Trace {
+  step: number;
+  steps: number;
+  rows: number;
+  floor: number;
+  view: number;
+  sections: { name: string; top: number; bottom: number }[];
+  all: TraceCohort;
+  goal: {
+    name: string;
+    after_visit: boolean;
+    button: number | null;
+    reached: TraceCohort;
+    missed: TraceCohort;
+    decide: { steps: number; counts: (number | null)[] } | null;
+    /** By step, then section: [visits, of those later reached the goal]. */
+    chance: ([number, number] | null)[][] | null;
+  } | null;
+  change: { day: string; note: string | null; days: number; before: TraceCohort; after: TraceCohort } | null;
+}
+
 export interface AttentionProfile {
   sections?: Partial<Record<Device, SectionAttention | null>> | null;
   samples?: Record<Device, { visits: number; from: string | null; to: string | null; limit: number }>;

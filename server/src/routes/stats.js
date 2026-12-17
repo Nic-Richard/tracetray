@@ -12,6 +12,7 @@ const { getClickSummary } = require("../lib/clickSummary");
 const { refuseDemo } = require("../lib/demo");
 const { computeAttentionProfile } = require("../lib/attentionProfile");
 const { sectionAttention } = require("../lib/sectionAttention");
+const { pageTrace } = require("../lib/trace");
 const { refreshShots, shotInfo, shotFile } = require("../lib/pageShots");
 const logger = require("../lib/logger");
 
@@ -233,6 +234,29 @@ router.get("/api/attention-profile", requireAuth(), async (req, res) => {
     } catch (err) {
         logger.error("attention profile error:", err);
         res.status(500).json({ error: "failed to generate attention profile" });
+    }
+});
+
+router.get("/api/trace", requireAuth(), async (req, res) => {
+    try {
+        const account = await Account.findOne({ clerk_user_id: getAuth(req).userId }).lean();
+        if (!account) return res.status(404).json({ error: "account not found" });
+        const siteKey = resolveSiteKey(req, account);
+        if (!siteKey) return res.status(403).json({ error: "website not available" });
+
+        const { page } = req.query;
+        if (typeof page !== "string" || !page) return res.status(400).json({ error: "page is required" });
+        if (await isPageLocked(account, siteKey, page)) {
+            return res.status(403).json({ error: "this page is past your plan's page limit for this month", limit_reached: "pages" });
+        }
+        const site = account.sites?.find(s => s.key === siteKey);
+        if (!site) return res.status(403).json({ error: "website not available" });
+
+        const device = req.query.device === "mobile" ? "mobile" : "desktop";
+        res.json({ trace: await pageTrace(site, page, device, { view: await viewFor(account, siteKey) }) });
+    } catch (err) {
+        logger.error("trace error:", err);
+        res.status(500).json({ error: "failed to trace this page" });
     }
 });
 

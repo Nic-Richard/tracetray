@@ -8,13 +8,14 @@ interface Props {
   reach?: Reach | null;
   goal?: { name: string; depth: number } | null;
   parts?: SectionAttention | null;
+  shownWidth?: number;
   label: string;
 }
 
 const PINS = 5;
 
 // Depths are shares of the whole page, but very long pages are pictured only down to a limit.
-export default function PagePicture({ src, info, bands, color, reach, goal, parts, label }: Props) {
+export default function PagePicture({ src, info, bands, color, reach, goal, parts, shownWidth, label }: Props) {
   const scale = info.page_height / info.shown_height;
   const at = (depth: number) => depth * scale <= 1 ? { top: percent(depth * scale, 2) } : null;
   const atPx = (top: number, left?: number) => {
@@ -38,7 +39,12 @@ export default function PagePicture({ src, info, bands, color, reach, goal, part
   ] : [];
   // A pin too close to a busier one would cover it; the busier one stays. Pins keep a fixed size while the picture
   // shrinks with the screen, so closeness is measured against the picture's width.
-  const pins = candidates.filter((pin, i) => !candidates.slice(0, i).some(o => Math.abs(o.top - pin.top) < info.width * 0.07 && Math.abs(o.left - pin.left) < info.width * 0.12));
+  const px = shownWidth ? info.width / shownWidth : 0;
+  const near = { top: Math.max(info.width * 0.07, 22 * px), left: Math.max(info.width * 0.12, 42 * px) };
+  const pins: typeof candidates = [];
+  for (const pin of candidates) {
+    if (!pins.some(o => Math.abs(o.top - pin.top) < near.top && Math.abs(o.left - pin.left) < near.left)) pins.push(pin);
+  }
 
   return (
     <div className="page-picture" role="img" aria-label={label}>
