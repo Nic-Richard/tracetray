@@ -27,9 +27,10 @@ function countSession({ siteKey, page, path, startTime, deviceType, clicks = 0, 
 
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-async function pageMembers(siteKey, page, { q = "", sort = "sessions", offset = 0, limit = 25, days = null } = {}) {
+async function pageMembers(siteKey, page, { q = "", sort = "sessions", offset = 0, limit = 25, days = null, from = null, to = null } = {}) {
     const match = { site_key: siteKey, page };
-    if (days) match.day = { $gte: new Date(Date.now() - (days - 1) * DAY_MS).toISOString().slice(0, 10) };
+    if (from && to) match.day = { $gte: from, $lte: to };
+    else if (days) match.day = { $gte: new Date(Date.now() - (days - 1) * DAY_MS).toISOString().slice(0, 10) };
     const search = q ? [{ $match: { _id: { $regex: escapeRegex(q.slice(0, 200)), $options: "i" } } }] : [];
     const sortField = { sessions: "sessions", clicks: "clicks", recent: "last_day" }[sort] || "sessions";
     const [result] = await PageDay.aggregate([

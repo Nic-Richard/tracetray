@@ -61,7 +61,7 @@ async function latestAnalysis(siteKey, page, view = null) {
 }
 
 // `from`/`to` (YYYY-MM-DD, `to` exclusive) chart a fixed range such as a calendar month instead of the last N days.
-async function getTimeseries(siteKey, { days = 14, page = null, from = null, to = null, view = null } = {}) {
+async function getTimeseries(siteKey, { days = 14, page = null, from = null, to = null, view = null, goalId = null } = {}) {
     // Start at midnight UTC of the first charted day so the total matches the daily series.
     const firstDay = from || new Date(Date.now() - (days - 1) * DAY_MS).toISOString().slice(0, 10);
     const cutoff = Date.parse(`${firstDay}T00:00:00Z`);
@@ -75,23 +75,28 @@ async function getTimeseries(siteKey, { days = 14, page = null, from = null, to 
     }, countsOnly(view));
 
     const isMobile = { $eq: ["$device_type", "mobile"] };
+    const onDesktop = cond => ({ $sum: { $cond: [{ $and: [cond, { $not: [isMobile] }] }, 1, 0] } });
+    const hit = { $in: [{ $literal: goalId }, { $ifNull: ["$goal_hits", []] }] };
     const rows = await Session.aggregate([
         { $match: filter },
         { $group: {
             _id: { $dateToString: { format: "%Y-%m-%d", date: { $toDate: { $convert: { input: "$start_time", to: "long", onError: 0, onNull: 0 } } } } },
             desktop: { $sum: { $cond: [isMobile, 0, 1] } },
             mobile: { $sum: { $cond: [isMobile, 1, 0] } },
-            engaged: { $sum: { $cond: [ENGAGED, 1, 0] } }
+            engaged: { $sum: { $cond: [ENGAGED, 1, 0] } },
+            engaged_desktop: onDesktop(ENGAGED),
+            ...(goalId ? { reached: { $sum: { $cond: [hit, 1, 0] } }, reached_desktop: onDesktop(hit) } : {})
         } }
     ]);
-    const byDay = Object.fromEntries(rows.map(r => [r._id, { date: r._id, desktop: r.desktop, mobile: r.mobile, engaged: r.engaged }]));
+    const byDay = Object.fromEntries(rows.map(({ _id, ...counts }) => [_id, { date: _id, ...counts }]));
+    const emptyDay = { desktop: 0, mobile: 0, engaged: 0, engaged_desktop: 0, ...(goalId ? { reached: 0, reached_desktop: 0 } : {}) };
     const totalSessions = rows.reduce((sum, r) => sum + r.desktop + r.mobile, 0);
     const engagedTotal = rows.reduce((sum, r) => sum + r.engaged, 0);
 
     const series = [];
     for (let i = 0; i < days; i++) {
         const d = new Date(cutoff + i * DAY_MS).toISOString().slice(0, 10);
-        series.push(byDay[d] || { date: d, desktop: 0, mobile: 0, engaged: 0 });
+        series.push(byDay[d] || { date: d, ...emptyDay });
     }
 
     return {
@@ -157,6 +162,30 @@ async function getPages(siteKey, { view = null, days = null, now = Date.now() } 
         analysable: p.analysable,
         last_seen:  p.last_seen
     }));
+}
+
+async function getPagesDaily(siteKey, { days, view = null, now = Date.now() }) {
+    const start = (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS;
+    const rows = await Session.aggregate([
+        { $match: within({ site_key: siteKey, end_time: { $ne: null }, page: { $ne: null }, start_time: { $gte: start } }, countsOnly(view)) },
+        { $group: {
+            _id: {
+                page: "$page",
+                mobile: { $eq: ["$device_type", "mobile"] },
+                day: { $floor: { $divide: [{ $subtract: [{ $convert: { input: "$start_time", to: "long", onError: start, onNull: start } }, start] }, DAY_MS] } }
+            },
+            visits: { $sum: 1 }
+        } }
+    ]);
+    const empty = () => ({ from: new Date(start).toISOString().slice(0, 10), desktop: new Array(days).fill(0), mobile: new Array(days).fill(0) });
+    const pages = new Map();
+    for (const { _id, visits } of rows) {
+        const day = Number(_id.day);
+        if (day < 0 || day >= days) continue;
+        if (!pages.has(_id.page)) pages.set(_id.page, empty());
+        pages.get(_id.page)[_id.mobile ? "mobile" : "desktop"][day] += visits;
+    }
+    return page => pages.get(page) || empty();
 }
 
 function topCounts(counts, limit, key) {
@@ -276,6 +305,7 @@ module.exports = {
     getTimeseries,
     getUxTrends,
     getPages,
+    getPagesDaily,
     getJourney,
     getReferrers,
     referrerHost

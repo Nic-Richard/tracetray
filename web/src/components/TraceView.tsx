@@ -63,7 +63,7 @@ export default function TraceView({ trace, data, device, src, pictureFailed }: {
   }, []);
 
   const shape = info.page_height / info.width;
-  const tall = device === "mobile" ? 720 : 540, narrow = width < 420;
+  const tall = device === "mobile" ? Math.min(720, Math.max(420, window.innerHeight - 260)) : 540, narrow = width < 420;
   const wanted = Math.min(width * (narrow ? 0.44 : 0.36), Math.max(64, tall / shape));
   const height = Math.round(Math.min(1100, wanted * shape));
   const shotWidth = Math.round(height / shape);

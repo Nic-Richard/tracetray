@@ -1,18 +1,18 @@
 import type React from "react";
-import { countOf, goalDrivers, pagePath, percent, visitCount, visitorIntro, type AnalysisResult } from "@tracetray/shared";
+import { countOf, goalDrivers, pagePath, percent, visitorIntro, type AnalysisResult } from "@tracetray/shared";
 import { alikeNote, deviceAnalysis, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import TraitBars from "../components/TraitBars";
 import { useAskAbout } from "../lib/askLink";
 import { useDevice } from "../lib/useDevice";
+import { useSelection } from "../state/selection";
 
 // Whole percentages, like the sentences beside them, unless that would round a few visits down to 0%.
 const rate = (value: number) => percent(value, value > 0 && value < 0.01 ? 1 : 0);
 
 export default function VisitorsTab({ result, page }: { result: AnalysisResult; page: string }) {
-  const [chosen, setDevice] = useDevice();
-  const hasMobile = visitCount(result, "mobile") > 0;
-  const device = hasMobile ? chosen : "desktop";
+  const device = useDevice();
+  const { group, setGroup } = useSelection();
   const askAbout = useAskAbout();
   const types = visitorTypes(result, device);
   const colors = groupColors(types.map(t => t.key));
@@ -20,15 +20,12 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
   const alike = alikeNote(result, device);
   const inactive = inactiveVisits(result, device);
   const drivers = goalDrivers(result, device);
+  const picked = types.some(type => type.id === group);
 
   return (
     <div className="content">
       <div className="tab-intro">
         <p>{visitorIntro(result, device, types.length)}</p>
-        <div className="seg" role="group" aria-label="Device">
-          <button type="button" className={device === "desktop" ? "on" : ""} aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}>Desktop</button>
-          <button type="button" className={device === "mobile" ? "on" : ""} aria-pressed={device === "mobile"} onClick={() => setDevice("mobile")} disabled={!hasMobile}>Mobile</button>
-        </div>
       </div>
       {types.length === 0 ? (
         <section className="panel"><p className="empty">{source?.failure?.message || `Not enough ${device} visits yet to sort them into groups.`}</p></section>
@@ -51,9 +48,9 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
               </div>
             </section>
           ) : types.map((type, i) => (
-            <section className="panel type-card" key={type.id} style={{ "--type": colors[i], "--fill": colors[i] } as React.CSSProperties}>
+            <section className={`panel type-card${group === type.id ? " chosen" : picked ? " other" : ""}`} key={type.id} style={{ "--type": colors[i], "--fill": colors[i] } as React.CSSProperties}>
               <div className="panel-head">
-                <h2>{type.headline}</h2>
+                <h2><button type="button" className="type-name" aria-pressed={group === type.id} onClick={() => setGroup(group === type.id ? null : type.id)}>{type.headline}</button></h2>
                 <div className="end"><span className="share num">{Math.round(type.share * 100)}%</span></div>
               </div>
               <div className="panel-body type-body">

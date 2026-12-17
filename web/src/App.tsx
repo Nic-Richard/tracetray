@@ -4,9 +4,11 @@ import { ApiError, type Account } from "@tracetray/shared";
 import DeleteAccount from "./sections/DeleteAccount";
 import { useApi } from "./api";
 import { SiteProvider, useSite } from "./state/site";
+import { SelectionProvider } from "./state/selection";
 import Rail from "./components/Rail";
 import PageTree from "./components/PageTree";
 import PageSheet from "./components/PageSheet";
+import JumpTo from "./components/JumpTo";
 import BugReport from "./components/BugReport";
 import TrialOffer from "./components/TrialOffer";
 import ScreenBoundary from "./components/ScreenBoundary";
@@ -23,6 +25,7 @@ function Shell() {
   const [reporting, setReporting] = useState(false);
   const [params, setParams] = useSearchParams();
   const [notice, setNotice] = useState("");
+  const [jumping, setJumping] = useState(false);
   const { account, siteKey, page } = useSite();
   const main = useRef<HTMLElement>(null);
   const { hash } = useLocation();
@@ -53,6 +56,16 @@ function Shell() {
 
   useEffect(() => { setSheetOpen(false); }, [pathname]);
   useEffect(() => {
+    const open = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || document.querySelector("dialog[open]")) return;
+      if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+      event.preventDefault();
+      setJumping(true);
+    };
+    document.addEventListener("keydown", open);
+    return () => document.removeEventListener("keydown", open);
+  }, []);
+  useEffect(() => {
     if (hash) return;
     main.current?.scrollTo(0, 0);
     window.scrollTo(0, 0);
@@ -60,7 +73,7 @@ function Shell() {
 
   return (
     <div className={`shell${onPages ? "" : " no-tree"}`}>
-      <Rail onReportBug={() => setReporting(true)} />
+      <Rail onReportBug={() => setReporting(true)} onJump={() => setJumping(true)} />
       {onPages && <PageTree />}
       <main className="main" ref={main}>
         {notice && (
@@ -72,7 +85,7 @@ function Shell() {
         <ScreenBoundary name={`${siteKey}:${page}:${pathname}`}>
         <Routes>
           <Route path="/" element={<Navigate to={{ pathname: "/pages", search: window.location.search }} replace />} />
-          <Route path="/pages/:tab?" element={<PageView onPickPage={() => setSheetOpen(true)} />} />
+          <Route path="/pages/:tab?" element={<PageView onPickPage={() => setSheetOpen(true)} onJump={() => setJumping(true)} />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/journeys" element={<Journeys />} />
           <Route path="/sessions" element={<Sessions />} />
@@ -84,6 +97,7 @@ function Shell() {
       {sheetOpen && (
         <PageSheet onClose={() => setSheetOpen(false)} />
       )}
+      {jumping && <JumpTo onClose={() => setJumping(false)} />}
       {reporting && <BugReport onClose={() => setReporting(false)} />}
       {offering && <TrialOffer onClose={() => setOffering(false)} />}
     </div>
@@ -110,7 +124,9 @@ export default function App() {
   if (!account) return <p className="loading">Loading…</p>;
   return (
     <SiteProvider account={account}>
-      <Shell />
+      <SelectionProvider>
+        <Shell />
+      </SelectionProvider>
     </SiteProvider>
   );
 }

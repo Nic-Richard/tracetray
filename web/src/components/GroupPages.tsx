@@ -1,24 +1,20 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { compactNumber, pageLabel, pagePath, type GroupMember, type MemberSort } from "@tracetray/shared";
+import { compactNumber, pageLabel, type GroupMember, type MemberSort } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
+import { useSelection } from "../state/selection";
 import { heatColor } from "../lib/heat";
+import { nameInGroup } from "../lib/groupNames";
 import Icon from "./Icon";
 
 const PAGE_SIZE = 25;
 
-function nameInGroup(group: string, path: string): string {
-  const pattern = pagePath(group).split("/");
-  const varies = pattern.findIndex(part => part.startsWith(":"));
-  return (varies < 0 ? "" : path.split("/").slice(varies).join("/")) || path;
-}
-type Days = 7 | 30 | null;
-
 export default function GroupPages({ page, groupSize }: { page: string; groupSize: number }) {
   const api = useApi();
   const { siteKey } = useSite();
-  const [days, setDays] = useState<Days>(30);
+  const { range, label } = useSelection();
+  const [allTime, setAllTime] = useState(false);
   const [sort, setSort] = useState<MemberSort>("sessions");
   const [params, setParams] = useSearchParams();
   const member = params.get("member");
@@ -46,15 +42,15 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
     let cancelled = false;
     setLoading(true);
     setError("");
-    api.groupMembers(siteKey, page, { days, sort, q: search, limit: PAGE_SIZE })
+    api.groupMembers(siteKey, page, { ...(allTime ? {} : range), sort, q: search, limit: PAGE_SIZE })
       .then(result => { if (!cancelled) { setRows(result.rows); setTotal(result.total); setLimited(result.limited); setLoading(false); } })
       .catch(err => { if (!cancelled) { setError(err.message); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [api, siteKey, page, days, sort, search]);
+  }, [api, siteKey, page, allTime, range, sort, search]);
 
   function loadMore() {
     setMoreError("");
-    api.groupMembers(siteKey, page, { days, sort, q: search, limit: PAGE_SIZE, offset: rows.length })
+    api.groupMembers(siteKey, page, { ...(allTime ? {} : range), sort, q: search, limit: PAGE_SIZE, offset: rows.length })
       .then(result => setRows(current => [...current, ...result.rows]))
       .catch(err => setMoreError(err.message));
   }
@@ -77,11 +73,8 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
             </label>
           )}
           <div className="seg" role="group" aria-label="Time range">
-            {([7, 30, null] as Days[]).map(value => (
-              <button key={String(value)} type="button" className={days === value ? "on" : ""} aria-pressed={days === value} onClick={() => setDays(value)}>
-                {value ? `${value} days` : "All"}
-              </button>
-            ))}
+            <button type="button" className={allTime ? "" : "on"} aria-pressed={!allTime} onClick={() => setAllTime(false)} title={label}>These dates</button>
+            <button type="button" className={allTime ? "on" : ""} aria-pressed={allTime} onClick={() => setAllTime(true)}>All time</button>
           </div>
         </div>
       </div>
@@ -91,7 +84,7 @@ export default function GroupPages({ page, groupSize }: { page: string; groupSiz
             <tr>
               <th className="page-head">Page</th>
               <th className="right">{sortButton("sessions", "Visits")}</th>
-              <th className="right hide-sm">{sortButton("clicks", "Clicks and taps")}</th>
+              <th className="right hide-sm clicks-head">{sortButton("clicks", "Clicks and taps")}</th>
               <th className="right hide-sm">Desktop</th>
             </tr>
           </thead>

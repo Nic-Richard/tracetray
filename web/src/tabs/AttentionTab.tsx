@@ -1,4 +1,4 @@
-import type { AnalysisResult, Device } from "@tracetray/shared";
+import type { AnalysisResult } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -7,12 +7,10 @@ import { usePageShot } from "../lib/usePageShot";
 import AttentionContent from "../components/AttentionContent";
 import TraceView from "../components/TraceView";
 
-const DEVICES: [Device, string][] = [["desktop", "Desktop"], ["mobile", "Phones"]];
-
 export default function AttentionTab({ page, result }: { page: string; result: AnalysisResult | null }) {
   const api = useApi();
   const { siteKey } = useSite();
-  const [device, setDevice] = useDevice();
+  const device = useDevice();
   const profile = useLoad(() => api.attention(siteKey, page), [api, siteKey, page]);
   const desktopShot = usePageShot(page, "desktop", profile.data?.shots?.desktop);
   const phoneShot = usePageShot(page, "mobile", profile.data?.shots?.mobile);
@@ -29,9 +27,6 @@ export default function AttentionTab({ page, result }: { page: string; result: A
 
   return (
     <div className="content attention-tab">
-      <div className="seg device-switch" role="group" aria-label="Device">
-        {DEVICES.map(([key, name]) => <button key={key} type="button" className={device === key ? "on" : ""} aria-pressed={device === key} onClick={() => setDevice(key)}>{name}</button>)}
-      </div>
       {pictured && traced.error && <p className="page-status error" role="status" style={{ padding: 0 }}>The chart of how people move down this page didn't load: {traced.error}. <button type="button" className="link-button" onClick={traced.reload}>Try again</button></p>}
       {pictured && shot.error && <p className="page-status error" role="status" style={{ padding: 0 }}>The page picture didn't load: {shot.error}. The numbers below don't depend on it.</p>}
       {waiting ? <section className="panel trace-waiting"><p className="empty">Tracing visits down the page…</p></section>

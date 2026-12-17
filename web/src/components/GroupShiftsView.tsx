@@ -105,19 +105,22 @@ function Method({ current, arrows, setArrows }: { current: DeviceShifts; arrows:
   );
 }
 
-export default function GroupShiftsView({ shifts }: { shifts: GroupShifts }) {
+export default function GroupShiftsView({ shifts, device: asked }: { shifts: GroupShifts; device?: Device }) {
   const devices = (["desktop", "mobile"] as Device[]).filter(d => shifts[d]);
   const [picked, setPicked] = useState<Device | null>(null);
   const [arrows, setArrows] = useState(false);
-  const device = picked && shifts[picked] ? picked : devices[0];
-  if (!device) return null;
+  const wanted = asked ?? picked;
+  const device = wanted && shifts[wanted] ? wanted : asked ? undefined : devices[0];
+  if (!device) {
+    return devices.length ? <section className="panel"><p className="empty">No groups to follow over time on {asked === "mobile" ? "phones" : "desktop"}.</p></section> : null;
+  }
   const current = shifts[device]!;
   const hues = groupColorSlots(current.groups.map(g => g.key || undefined)).map(slot => HUES[slot]);
   const lines = shiftSentences(current, device, { goal: shifts.goal, changes: shifts.changes });
   return (
     <section className="panel shifts">
       <div className="panel-head"><h2>How the groups changed</h2>
-        {devices.length > 1 && <div className="end"><div className="seg" role="group" aria-label="Device">{devices.map(d => <button key={d} type="button" className={d === device ? "on" : ""} aria-pressed={d === device} onClick={() => setPicked(d)}>{d === "desktop" ? "Desktop" : "Mobile"}</button>)}</div></div>}
+        {!asked && devices.length > 1 && <div className="end"><div className="seg" role="group" aria-label="Device">{devices.map(d => <button key={d} type="button" className={d === device ? "on" : ""} aria-pressed={d === device} onClick={() => setPicked(d)}>{d === "desktop" ? "Desktop" : "Mobile"}</button>)}</div></div>}
       </div>
       <div className="panel-body">
         {current.map?.frames.length === current.bins.length && <GroupMap key={device} shifts={current} map={current.map} hues={hues} device={device} arrows={arrows} changes={shifts.changes} />}

@@ -267,6 +267,8 @@ export interface SiteDeleted extends SitesResponse {
 
 export interface PageSummary {
   page: string;
+  /** Visits a day from `from` (UTC) to today, when asked for. */
+  daily?: { from: string; desktop: number[]; mobile: number[] };
   sessions: number;
   analysable: number;
   last_seen: number | null;
@@ -441,6 +443,9 @@ export interface DayCount {
   desktop: number;
   mobile: number;
   engaged: number;
+  engaged_desktop?: number;
+  reached?: number;
+  reached_desktop?: number;
 }
 
 export interface Timeseries {

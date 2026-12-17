@@ -62,10 +62,10 @@ export function createApi({ baseUrl = "", getToken }: ApiOptions) {
     renameSite: (key: string, name: string) => request<SitesResponse & { site: Site }>("PATCH", `/api/sites/${encodeURIComponent(key)}`, { body: { name } }),
     deleteSite: (key: string) => request<SiteDeleted>("DELETE", `/api/sites/${encodeURIComponent(key)}`),
 
-    pages: (siteKey: string) => request<PageSummary[]>("GET", "/api/pages", { siteKey }),
+    pages: (siteKey: string, options: { daily?: boolean } = {}) => request<PageSummary[]>("GET", "/api/pages", { siteKey, query: { daily: options.daily ? "1" : undefined } }),
     resetPage: (siteKey: string, page: string) => request<{ deleted_sessions: number }>("POST", "/api/pages/reset", { siteKey, body: { page } }),
     stats: (siteKey: string, page: string) => request<Stats>("GET", "/api/stats", { siteKey, query: { page } }),
-    timeseries: (siteKey: string, page?: string | null, days = 14) => request<Timeseries>("GET", "/api/sessions/timeseries", { siteKey, query: { page, days } }),
+    timeseries: (siteKey: string, page?: string | null, days = 14, goal?: string) => request<Timeseries>("GET", "/api/sessions/timeseries", { siteKey, query: { page, days, goal } }),
     uxTrends: (siteKey: string, page: string, weeks = 8) => request<UxTrends>("GET", "/api/ux-trends", { siteKey, query: { page, weeks } }),
     pageChanges: (siteKey: string, page: string) => request<PageChange[]>("GET", "/api/page-changes", { siteKey, query: { page } }),
     changeFinding: (siteKey: string, page: string, source: FindingReference) => request<ChangeFinding>("GET", "/api/change-finding", { siteKey, query: { page, ...source } }),
@@ -97,7 +97,7 @@ export function createApi({ baseUrl = "", getToken }: ApiOptions) {
 
     pageGroups: (siteKey: string) => request<PageGroups>("GET", "/api/page-groups", { siteKey }),
     savePageGroups: (siteKey: string, rules: string[]) => request<{ rules: string[]; regrouping: boolean }>("PUT", "/api/page-groups", { siteKey, body: { rules } }),
-    groupMembers: (siteKey: string, page: string, options: { q?: string; sort?: MemberSort; offset?: number; limit?: number; days?: 7 | 30 | 90 | null } = {}) =>
+    groupMembers: (siteKey: string, page: string, options: { q?: string; sort?: MemberSort; offset?: number; limit?: number; days?: 7 | 30 | 90 | null; from?: string; to?: string } = {}) =>
       request<GroupMembers>("GET", "/api/pages/members", { siteKey, query: { page, ...options } }),
 
     analysisPermit: (siteKey: string, scope: "page" | "all", pageCount = 1) =>

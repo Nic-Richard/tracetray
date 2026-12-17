@@ -3,7 +3,7 @@ const router = express.Router();
 const { getAuth } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
 const { Account, Session, AnalysisResult, PageDay } = require("../db/models");
-const { getSessionCounts, latestAnalysis, getTimeseries, getUxTrends, getPages, getJourney } = require("../lib/siteData");
+const { getSessionCounts, latestAnalysis, getTimeseries, getUxTrends, getPages, getPagesDaily, getJourney } = require("../lib/siteData");
 const { groupSizes } = require("../lib/pageDays");
 const { resolveSiteKey } = require("../lib/siteAccount");
 const { lockedPages, isPageLocked } = require("../lib/limits");
@@ -17,6 +17,7 @@ const { refreshShots, shotInfo, shotFile } = require("../lib/pageShots");
 const logger = require("../lib/logger");
 
 const PAGE_LIST_DAYS = 30;
+const TIMELINE_DAYS = 84;
 
 function deviceShifts(source, stories = {}) {
     if (!source?.shifts || source.structure === "none") return null;
@@ -102,7 +103,8 @@ router.get("/api/sessions/timeseries", requireAuth(), async (req, res) => {
 
         const view = await viewFor(account, siteKey);
         const days = daysShown(Math.max(1, Math.min(parseInt(req.query.days) || 14, 90)), view);
-        res.json(await getTimeseries(siteKey, { days, page: req.query.page || null, view }));
+        const goal = account.sites?.find(s => s.key === siteKey)?.goals?.find(g => g.id === req.query.goal);
+        res.json(await getTimeseries(siteKey, { days, page: req.query.page || null, view, goalId: goal?.id || null }));
     } catch (err) {
         logger.error("timeseries error:", err);
         res.status(500).json({ error: "failed to fetch session trend" });
@@ -135,9 +137,14 @@ router.get("/api/pages", requireAuth(), async (req, res) => {
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
         const view = await viewFor(account, siteKey);
-        const [pages, sizes, locked] = await Promise.all([getPages(siteKey, { view, days: PAGE_LIST_DAYS }), groupSizes(siteKey, view.sinceDay), lockedPages(account)]);
+        const daily = req.query.daily === "1";
+        const [pages, sizes, locked, dailyOf] = await Promise.all([
+            getPages(siteKey, { view, days: PAGE_LIST_DAYS }), groupSizes(siteKey, view.sinceDay), lockedPages(account),
+            daily ? getPagesDaily(siteKey, { days: daysShown(TIMELINE_DAYS, view), view }) : null
+        ]);
         res.json(pages.map(p => ({
             ...p,
+            ...(dailyOf ? { daily: dailyOf(p.page) } : {}),
             ...(sizes[p.page] ? { pages_in_group: sizes[p.page] } : {}),
             ...(locked.has(`${siteKey}|${p.page}`) ? { locked: true } : {})
         })));

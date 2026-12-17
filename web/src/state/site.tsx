@@ -44,7 +44,7 @@ export function SiteProvider({ account, children }: { account: Account; children
   useEffect(() => {
     let cancelled = false;
     setPagesError("");
-    api.pages(siteKey)
+    api.pages(siteKey, { daily: true })
       .then(list => { if (!cancelled) setLoaded({ key: siteKey, list }); })
       .catch(err => { if (!cancelled) setPagesError(err.message); });
     return () => { cancelled = true; };
@@ -61,11 +61,11 @@ export function SiteProvider({ account, children }: { account: Account; children
 
   const setSite = useCallback((key: string) => {
     writeStorage("tt-site", key);
-    setParams(prev => { const next = new URLSearchParams(prev); next.set("site", key); next.delete("page"); next.delete("member"); return next; });
+    setParams(prev => { const next = new URLSearchParams(prev); next.set("site", key); next.delete("page"); next.delete("member"); next.delete("group"); return next; });
   }, [setParams]);
 
   const setPage = useCallback((value: string) => {
-    setParams(prev => { const next = new URLSearchParams(prev); next.set("site", siteKey); next.set("page", value); next.delete("member"); return next; });
+    setParams(prev => { const next = new URLSearchParams(prev); next.set("site", siteKey); next.set("page", value); next.delete("member"); next.delete("group"); return next; });
   }, [setParams, siteKey]);
 
   const togglePin = useCallback((value: string) => {

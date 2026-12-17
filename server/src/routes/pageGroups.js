@@ -11,6 +11,7 @@ const { viewFor, daysShown } = require("../lib/planView");
 const logger = require("../lib/logger");
 
 const PREVIEW_ROWS = 10;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const regrouping = new Set();
 
 async function loadSite(req, res) {
@@ -79,13 +80,17 @@ router.get("/api/pages/members", requireAuth(), async (req, res) => {
 
         // The full searchable list is a paid feature; everyone sees the busiest pages.
         const full = hasFeature(found.account, "fullGroupSearch");
-        const days = daysShown([7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : null, await viewFor(found.account, found.siteKey));
+        const view = await viewFor(found.account, found.siteKey);
+        const days = daysShown([7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : null, view);
+        const range = DAY.test(req.query.from || "") && DAY.test(req.query.to || "")
+            ? { from: view.sinceDay && req.query.from < view.sinceDay ? view.sinceDay : req.query.from, to: req.query.to } : {};
         const result = await pageMembers(found.siteKey, page, {
             q:      full ? String(req.query.q || "").trim() : "",
             sort:   String(req.query.sort || "sessions"),
             offset: full ? Math.max(0, parseInt(req.query.offset) || 0) : 0,
             limit:  full ? Math.min(100, Math.max(1, parseInt(req.query.limit) || 25)) : PREVIEW_ROWS,
-            days
+            days,
+            ...range
         });
         res.json({ ...result, limited: !full });
     } catch (err) {

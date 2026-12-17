@@ -11,7 +11,7 @@ const SECTIONS = [
   { to: "/pages", icon: "pages", label: "Pages" },
   { to: "/ask", icon: "ask", label: "Ask" },
   { to: "/journeys", icon: "journeys", label: "Journeys" },
-  { to: "/sessions", icon: "sessions", label: "Recent visits", desktopOnly: true },
+  { to: "/sessions", icon: "sessions", label: "Recent visits", short: "Visits", desktopOnly: true },
   { to: "/setup", icon: "setup", label: "Setup" }
 ];
 
@@ -21,7 +21,7 @@ function currentTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export default function Rail({ onReportBug }: { onReportBug: () => void }) {
+export default function Rail({ onReportBug, onJump }: { onReportBug: () => void; onJump: () => void }) {
   const { search } = useLocation();
   const [theme, setTheme] = useState(currentTheme);
   const [open, setOpen] = useState<"more" | "sites" | null>(null);
@@ -45,15 +45,18 @@ export default function Rail({ onReportBug }: { onReportBug: () => void }) {
         <NavLink key={section.to} to={{ pathname: section.to, search }} title={section.label} aria-label={section.label}
           className={({ isActive }) => `rail-link${isActive ? " active" : ""}${section.desktopOnly ? " rail-desktop" : ""}`}>
           <Icon name={section.icon} />
+          <span>{section.short ?? section.label}</span>
         </NavLink>
       ))}
       <div className="rail-more">
         <button type="button" className={`rail-link${inMore.some(section => pathname.startsWith(section.to)) ? " active" : ""}`} onClick={() => setOpen(open ? null : "more")}
           aria-expanded={open !== null} aria-haspopup="menu" title="More" aria-label="More">
           <Icon name="more" />
+          <span>More</span>
         </button>
         {open === "more" && (
           <Menu label="More" className="menu-up" onClose={close}>
+            <button type="button" role="menuitem" onClick={() => { close(); onJump(); }}>Jump to…</button>
             {inMore.map(section => (
               <button key={section.to} type="button" role="menuitem" onClick={() => { close(); navigate({ pathname: section.to, search }); }}>{section.label}</button>
             ))}
@@ -65,6 +68,11 @@ export default function Rail({ onReportBug }: { onReportBug: () => void }) {
         {open === "sites" && <SiteMenu className="menu-up" onClose={close} />}
       </div>
       <div className="rail-spacer" />
+      {!pathname.startsWith("/pages") && (
+        <button type="button" className="rail-link rail-desktop" onClick={onJump} title="Jump to (/)" aria-label="Jump to">
+          <Icon name="search" />
+        </button>
+      )}
       {sites.length > 1 && !pathname.startsWith("/pages") && (
         <div className="rail-sites rail-desktop">
           <button type="button" className="rail-link" onClick={() => setOpen(open ? null : "sites")} aria-expanded={open === "sites"} aria-haspopup="menu" title={`Switch website, now ${site.name}`} aria-label={`Switch website, now ${site.name}`}>

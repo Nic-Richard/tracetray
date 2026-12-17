@@ -1,16 +1,16 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import type React from "react";
 import { Link, NavLink, useLocation, useParams } from "react-router";
-import { MIN_ANALYSIS_VISITS as MIN_SESSIONS, analysisPeriod, compactNumber, countOf, isPageGroup, pageLabel, pagePath, percent, timeAgo, type AnalysisResult, type Stats, type Timeseries } from "@tracetray/shared";
+import { MIN_ANALYSIS_VISITS as MIN_SESSIONS, analysisPeriod, countOf, isPageGroup, pageLabel, pagePath, timeAgo, type GoalRate, type Stats, type Timeseries } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
+import { useSelection } from "../state/selection";
 import { useLoad } from "../lib/useLoad";
 import { heatColor } from "../lib/heat";
 import { readSession, writeSession } from "../lib/storage";
-import { interpretationOf, visitCount } from "../lib/analysis";
 import GroupPages from "../components/GroupPages";
 import WhoVisits from "../components/WhoVisits";
-import TrafficPanel from "../components/TrafficPanel";
+import PagePulse from "../components/PagePulse";
+import DeviceSwitch from "../components/DeviceSwitch";
 import SummaryPanel from "../components/SummaryPanel";
 import Icon from "../components/Icon";
 import Menu from "../components/Menu";
@@ -22,6 +22,7 @@ const AttentionTab = lazy(() => import("../tabs/AttentionTab"));
 const TrendsTab = lazy(() => import("../tabs/TrendsTab"));
 const DetailsTab = lazy(() => import("../tabs/DetailsTab"));
 
+const TIMELINE_DAYS = 84;
 const TABS = [
   { key: "", label: "Overview" },
   { key: "visitors", label: "Visitors" },
@@ -29,14 +30,6 @@ const TABS = [
   { key: "trends", label: "Trends" },
   { key: "details", label: "Details" }
 ];
-
-function subline(timeseries: Timeseries | null, groupSize: number | undefined): string {
-  if (!timeseries) return "";
-  const visits = timeseries.total_sessions;
-  const across = groupSize ? ` across ${countOf(groupSize, "page")}` : "";
-  if (!visits) return `No visits in the last 30 days${across}.`;
-  return `${visits.toLocaleString()} visit${visits === 1 ? "" : "s"} in the last 30 days${across}.`;
-}
 
 /** Why a page can't be sorted into visitor groups yet, in the page's own numbers. */
 function readiness(stats: Stats): string {
@@ -46,16 +39,6 @@ function readiness(stats: Stats): string {
   const counted = `${total.toLocaleString()} visit${total === 1 ? "" : "s"} so far, and ${active === total ? "all" : active.toLocaleString()} of them involved moving the cursor, clicking, tapping or scrolling`;
   if (active >= MIN_SESSIONS) return `This page has ${counted}. That's enough to sort visitors into groups.`;
   return `This page has ${counted}. TraceTray studies those to sort visitors into groups, and needs at least ${MIN_SESSIONS}.`;
-}
-
-function Figure({ value, label, note, accent }: { value: string; label: string; note?: string; accent: string }) {
-  return (
-    <div className="figure" style={{ "--accent": accent } as React.CSSProperties}>
-      <span>{label}</span>
-      <b className="num">{value}</b>
-      {note && <small>{note}</small>}
-    </div>
-  );
 }
 
 function matchesPattern(path: string, pattern: string): boolean {
@@ -88,58 +71,18 @@ function GroupingNudge({ page }: { page: string }) {
   );
 }
 
-function DevicePanel({ timeseries, result }: { timeseries: Timeseries; result: AnalysisResult | null }) {
-  const desktop = timeseries.series.reduce((sum, d) => sum + d.desktop, 0);
-  const mobile = timeseries.series.reduce((sum, d) => sum + d.mobile, 0);
-  const total = desktop + mobile;
-  if (!total) return null;
-  const comparison = interpretationOf(result)?.device_comparison;
-  return (
-    <section className="panel">
-      <div className="panel-head"><h2>Desktop and phones</h2></div>
-      <div className="panel-body devices">
-        <div className="device-split">
-          <div className="device-bar" role="img" aria-label={`${percent(desktop / total)} desktop, ${percent(mobile / total)} phones`}>
-            <span style={{ flex: desktop, background: "var(--desktop)" }} />
-            <span style={{ flex: mobile, background: "var(--mobile)" }} />
-          </div>
-          <div className="device-counts">
-            <div style={{ "--fill": "var(--desktop)" } as React.CSSProperties}><b className="num">{percent(desktop / total)}</b><span>{countOf(desktop, "desktop visit")}</span></div>
-            <div style={{ "--fill": "var(--mobile)" } as React.CSSProperties}><b className="num">{percent(mobile / total)}</b><span>{countOf(mobile, "phone visit")}</span></div>
-          </div>
-        </div>
-        <div className="device-notes">
-          <p className="note">Device shares cover the last 30 days. Behaviour comparisons use the last analysis periods shown above.</p>
-          {comparison && <p>{comparison}</p>}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Overview({ page, stats, timeseries, timeseriesError, groupSize, onRefresh, refreshing }: {
-  page: string; stats: Stats; timeseries: Timeseries | null; timeseriesError: string; groupSize?: number; onRefresh: () => void; refreshing: boolean;
+function Overview({ page, stats, timeseries, timeseriesError, goal, groupSize, onRefresh, refreshing }: {
+  page: string; stats: Stats; timeseries: Timeseries | null; timeseriesError: string; goal?: GoalRate; groupSize?: number; onRefresh: () => void; refreshing: boolean;
 }) {
   const result = stats.last_analysis;
-  const group = isPageGroup(page);
-  const visits = timeseries?.total_sessions ?? 0;
-  const desktopShare = visits ? timeseries!.series.reduce((sum, d) => sum + d.desktop, 0) / visits : null;
-  const analyzed = visitCount(result, "desktop") + visitCount(result, "mobile");
-  const inactive = (result?.inactive_count || 0) + (result?.mobile?.inactive_count || 0);
-  const inactiveKnown = result?.inactive_count != null;
 
   return (
     <div className="content">
-      <div className="figures">
-        <Figure accent="var(--d1)" label="Visits, last 30 days" value={timeseries ? compactNumber(visits) : "–"} note={desktopShare === null ? undefined : `${percent(desktopShare)} on desktop`} />
-        <Figure accent="var(--d2)" label="Engaged visits, last 30 days" value={timeseries && visits ? percent(timeseries.engagement_rate) : "–"} note="10 seconds or more, with a scroll, click or tap" />
-        <Figure accent="var(--d5)" label="Without interaction, last analysis" value={inactiveKnown && analyzed ? percent(inactive / analyzed) : "–"} note={inactiveKnown && analyzed ? "Didn't scroll, click, tap or move the cursor" : "Shows after the next analysis"} />
-        <Figure accent="var(--d-neutral)" label="Last analysed" value={result ? timeAgo(result.ran_at) : "Never"} note={result ? `Covers ${analysisPeriod(result, "desktop")}` : undefined} />
-      </div>
+      <PagePulse page={page} timeseries={timeseries} error={timeseriesError} goal={goal} result={result} />
       <GroupingNudge page={page} />
       <div className="split">
         <div className="split-stack">
-          {group ? <GroupPages key={page} page={page} groupSize={groupSize || 0} /> : timeseries ? <TrafficPanel timeseries={timeseries} /> : <section className="panel"><p className="empty">{timeseriesError ? `Visits by day didn't load: ${timeseriesError}` : "Loading visits…"}</p></section>}
+          {isPageGroup(page) && <GroupPages key={page} page={page} groupSize={groupSize || 0} />}
           {result && <SummaryPanel key={`${result.site_key}:${page}`} result={result} page={page} />}
         </div>
         {result ? <WhoVisits result={result} page={page} /> : (
@@ -152,7 +95,6 @@ function Overview({ page, stats, timeseries, timeseriesError, groupSize, onRefre
           </section>
         )}
       </div>
-      {timeseries && <DevicePanel timeseries={timeseries} result={result} />}
     </div>
   );
 }
@@ -187,7 +129,7 @@ function MoreMenu({ onRefreshAll, onReset, busy }: { onRefreshAll: () => void; o
   );
 }
 
-export default function PageView({ onPickPage }: { onPickPage: () => void }) {
+export default function PageView({ onPickPage, onJump }: { onPickPage: () => void; onJump: () => void }) {
   const api = useApi();
   const { siteKey, page, pages, pagesError, reloadPages } = useSite();
   const { tab = "" } = useParams();
@@ -203,7 +145,11 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
 
   const locked = !!pages?.find(p => p.page === page)?.locked;
   const stats = useLoad(() => (page && !locked ? api.stats(siteKey, page) : null), [api, siteKey, page, locked]);
-  const timeseries = useLoad(() => (page && !locked ? api.timeseries(siteKey, page, 30) : null), [api, siteKey, page, locked]);
+  const rates = useLoad(() => (page && !locked ? api.goalRates(siteKey, page, 30) : null), [api, siteKey, page, locked]);
+  const goal = rates.data?.goals[0];
+  const goalKnown = Boolean(rates.data || rates.error);
+  const timeseries = useLoad(() => (page && !locked && goalKnown ? api.timeseries(siteKey, page, TIMELINE_DAYS, goal?.id) : null), [api, siteKey, page, locked, goalKnown, goal?.id]);
+  const { device, label: period } = useSelection();
 
   if (!pages && pagesError) {
     return (
@@ -290,22 +236,31 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
   const lastRun = stats.data?.last_analysis?.ran_at;
   return (
     <>
-      <header className="masthead">
+      <div className="page-tools">
         <div className="frame">
           <button type="button" className="page-pick" onClick={onPickPage}>
             <span className="heat" style={{ background: heatColor(summary?.sessions || 0, max) }} />
             <div><b>{label}</b><small>{summary?.pages_in_group ? `${path}, ${countOf(summary.pages_in_group, "page")}` : path}</small></div>
             <Icon name="chevron" size={14} />
           </button>
-          <div className="page-top">
-            <h1>{label}</h1>
-            {label !== path && <code>{path}</code>}
+          <h1>{label}{label !== path && <code title={summary?.pages_in_group ? countOf(summary.pages_in_group, "page") : undefined}>{path}</code>}</h1>
+          {!locked && tab !== "details" && <DeviceSwitch single={tab === "visitors" || tab === "attention" || tab === "clicks"} />}
+          <button type="button" className="btn jump-open" onClick={onJump}>Jump to <kbd>/</kbd></button>
+        </div>
+      </div>
+      <header className="masthead">
+        <div className="frame">
+          <div className="page-summary">
+            {locked
+              ? <p className="goal-line empty-goal">{countOf(summary?.sessions || 0, "visit")} in the last 30 days.</p>
+              : <GoalLine key={page} page={page} rates={rates} timeseries={timeseries.data} />}
             {!locked && <div className="page-actions">
-              {lastRun && <span className="ask-note">Analyzed {timeAgo(lastRun)}</span>}
+              {lastRun && <span className="ask-note" title={`Covers ${analysisPeriod(stats.data!.last_analysis!, "desktop")}`}>Analyzed {timeAgo(lastRun)}</span>}
               <MoreMenu onRefreshAll={refreshAll} onReset={() => setConfirming(here)} busy={refreshing} />
-              <button type="button" className="btn primary" onClick={refresh} disabled={refreshing}>{refreshing ? "Analyzing…" : "Refresh analysis"}</button>
+              <button type="button" className="btn" onClick={refresh} disabled={refreshing}>{refreshing ? "Analyzing…" : "Refresh analysis"}</button>
             </div>}
           </div>
+          {!locked && timeseries.error && <p className="page-status error" role="status">Visits for {period}{device === "all" ? "" : ` on ${device === "desktop" ? "desktop" : "phones"}`} didn't load: {timeseries.error}</p>}
           {confirmReset && (
             <div className="confirm page-confirm">
               <p>Clear every visit and analysis recorded for {label}? Do this after a redesign so old behaviour doesn't mix with new. It can't be undone.</p>
@@ -315,8 +270,6 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
               </div>
             </div>
           )}
-          <p className="page-sub">{subline(timeseries.data, summary?.pages_in_group) || (timeseries.error ? `Visits for the last 30 days didn't load: ${timeseries.error}` : locked ? `${compactNumber(summary?.sessions || 0)} visit${summary?.sessions === 1 ? "" : "s"} in the last 30 days.` : "Counting visits…")}</p>
-          {page && !locked && <GoalLine key={page} page={page} />}
           {status && <p className={`page-status${status.error ? " error" : ""}`} role="status">{status.text}</p>}
           <nav className="tabs" aria-label="Page views">
             {TABS.map(item => (
@@ -332,7 +285,7 @@ export default function PageView({ onPickPage }: { onPickPage: () => void }) {
         {stats.error && <p className="page-status error" role="alert">This page's numbers didn't load: {stats.error}. <button type="button" className="link-button" onClick={stats.reload}>Try again</button></p>}
         {!locked && !stats.data && !stats.error && <p className="loading">Loading…</p>}
         {stats.data && tab === "" && (
-          <Overview page={page} stats={stats.data} timeseries={timeseries.data} timeseriesError={timeseries.error} groupSize={summary?.pages_in_group} onRefresh={refresh} refreshing={refreshing} />
+          <Overview page={page} stats={stats.data} timeseries={timeseries.data} timeseriesError={timeseries.error} goal={goal} groupSize={summary?.pages_in_group} onRefresh={refresh} refreshing={refreshing} />
         )}
         {stats.data && (tab === "visitors" || tab === "details") && !stats.data.last_analysis && (
           <div className="content"><section className="panel"><div className="empty"><b>No visitor groups yet</b><p>{readiness(stats.data)}</p></div></section></div>

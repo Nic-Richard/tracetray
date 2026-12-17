@@ -1,8 +1,9 @@
-import { pagePath, percent, visitCount, type AnalysisResult } from "@tracetray/shared";
+import { pagePath, percent, type AnalysisResult } from "@tracetray/shared";
 import { alikeNote, deviceAverages, deviceGoal, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import { useAskAbout } from "../lib/askLink";
 import { useDevice } from "../lib/useDevice";
+import { Link, useLocation } from "react-router";
 
 interface Row {
   id: number;
@@ -27,10 +28,9 @@ function GoalBar({ goal, name }: { goal: NonNullable<Row["goal"]>; name: string 
 }
 
 export default function WhoVisits({ result, page }: { result: AnalysisResult; page: string }) {
-  const [chosen, setDevice] = useDevice();
+  const device = useDevice();
+  const { search } = useLocation();
   const askAbout = useAskAbout();
-  const hasMobile = visitCount(result, "mobile") > 0;
-  const device = hasMobile ? chosen : "desktop";
   const types = visitorTypes(result, device);
   const colors = groupColors(types.map(t => t.key));
   const alike = alikeNote(result, device);
@@ -65,16 +65,18 @@ export default function WhoVisits({ result, page }: { result: AnalysisResult; pa
     });
   }
 
+  const searchFor = (id: number) => {
+    const next = new URLSearchParams(search);
+    next.set("group", String(id));
+    return `?${next}`;
+  };
+
   return (
     <section className="panel">
       <div className="panel-head">
         <h2>Who visits{overlap && <span className="tag" title="The groups overlap, so read them as tendencies">Groups overlap</span>}</h2>
         <div className="end">
-          <div className="seg" role="group" aria-label="Device">
-            <button type="button" className={device === "desktop" ? "on" : ""} aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}>Desktop</button>
-            <button type="button" className={device === "mobile" ? "on" : ""} aria-pressed={device === "mobile"} onClick={() => setDevice("mobile")} disabled={!hasMobile}
-              title={hasMobile ? undefined : "Not enough phone visits yet"}>Mobile</button>
-          </div>
+          <span className="ask-note">{device === "desktop" ? "Desktop" : "Phones"}, last analysis</span>
         </div>
       </div>
       <div className="panel-body">
@@ -89,7 +91,7 @@ export default function WhoVisits({ result, page }: { result: AnalysisResult; pa
               {rows.map(row => (
                 <div className="who-row" key={row.id}>
                   <span className="dot" style={{ background: row.color }} />
-                  <b>{row.headline} <span className="num">{Math.round(row.share * 100)}%</span>
+                  <b>{row.id >= 0 ? <Link className="who-name" to={{ pathname: "/pages/visitors", search: searchFor(row.id) }}>{row.headline}</Link> : row.headline} <span className="num">{Math.round(row.share * 100)}%</span>
                     {row.trend && <span className={`who-trend ${row.trend.up ? "up" : "down"}`}>{row.trend.up ? "▲" : "▼"} {row.trend.text}</span>}</b>
                   {row.text && <p>{row.text}</p>}
                   {row.figures && row.figures.length > 0 && <p className="who-figures">{row.figures.map(f => <span key={f}>{f}</span>)}</p>}
