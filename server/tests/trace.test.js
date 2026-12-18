@@ -76,3 +76,35 @@ test("a change needs 14 full days after it and leaves out its own day", () => {
     assert.deepEqual(found.after, [Date.parse("2026-11-02T00:00:00Z"), Date.parse("2026-11-16T00:00:00Z")]);
     assert.equal(changeWindows(changes, "/p", Date.parse("2026-11-15T23:00:00Z")), null);
 });
+
+test("a group's trace and route use only the visits the analysis put in that group", async () => {
+    const Module = require("node:module");
+    const real = Module._load;
+    const sessions = [
+        ...many(40, { scroll: [3, 3000] }).map((s, i) => ({ ...s, session_id: `deep${i}` })),
+        ...many(40, { seconds: 20 }).map((s, i) => ({ ...s, session_id: `top${i}` }))
+    ];
+    const chain = rows => ({ sort: () => ({ limit: () => ({ lean: async () => rows }) }) });
+    const stubs = {
+        "../db/models": { Session: { find: () => chain(sessions) }, PageShot: { findOne: () => ({ lean: async () => shot }) } },
+        "./siteData": { latestVisitData: async () => ({ visit_groups: { desktop: { ids: sessions.map(s => s.session_id), groups: sessions.map(s => (s.session_id.startsWith("deep") ? "0" : "1")).join("") } } }) },
+        "./goalHits": { mainGoalFor: async () => null }
+    };
+    Module._load = function (request, parent, ...rest) { return parent?.filename?.endsWith("lib/trace.js") && stubs[request] ? stubs[request] : real.call(this, request, parent, ...rest); };
+    const path = require.resolve("../src/lib/trace");
+    delete require.cache[path];
+    try {
+        const { pageTrace, groupRoutes } = require("../src/lib/trace");
+        const site = { key: "k", page_changes: [] };
+        const deep = await pageTrace(site, "/p", "desktop", { group: 0 });
+        assert.equal(deep.all.visits, 40);
+        assert.equal(deep.all.mid[3], 0.85);
+        const routes = await groupRoutes(site, "/p", "desktop");
+        assert.equal(routes.groups["1"][3], 0.1);
+        assert.equal(routes.groups["0"][3], 0.85);
+        assert.equal(routes.all[3] > 0.1 && routes.all[3] < 0.85, true);
+    } finally {
+        Module._load = real;
+        delete require.cache[path];
+    }
+});

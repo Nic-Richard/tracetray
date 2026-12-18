@@ -1,9 +1,12 @@
 import type React from "react";
-import { countOf, goalDrivers, pagePath, percent, visitorIntro, type AnalysisResult, type VisitorField as VisitorFieldData } from "@tracetray/shared";
+import { countOf, goalDrivers, whatPeopleDid, pagePath, percent, visitorIntro, type AnalysisResult, type VisitorField as VisitorFieldData } from "@tracetray/shared";
 import { alikeNote, deviceAnalysis, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import TraitBars from "../components/TraitBars";
+import { Link, useLocation } from "react-router";
 import VisitorField from "../components/VisitorField";
+import PatternDumbbells from "../components/PatternDumbbells";
+import GroupSignature from "../components/GroupSignature";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -19,6 +22,8 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
   const device = useDevice();
   const api = useApi();
   const { siteKey } = useSite();
+  const { search } = useLocation();
+  const routes = useLoad(() => api.groupRoutes(siteKey, page, device), [api, siteKey, page, device, result.ran_at]).data?.routes ?? null;
   const [focus, setFocus] = useState<number | null>(null);
   const loaded = useLoad(() => api.visitorField(siteKey, page, device), [api, siteKey, page, device, result.ran_at]);
   const { group, setGroup } = useSelection();
@@ -29,6 +34,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
   const alike = alikeNote(result, device);
   const inactive = inactiveVisits(result, device);
   const drivers = goalDrivers(result, device);
+  const patterns = source?.goal_patterns?.patterns ?? null;
   const picked = types.some(type => type.id === group);
 
   return (
@@ -39,7 +45,53 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
       <div className="visitor-split">
         <FieldPanel loaded={loaded} grouped={types.length > 0 && !alike} focus={focus} noun={`${device} visits`}
           groups={types.map((type, i) => ({ id: type.id, name: type.headline, color: colors[i] }))} />
+        {types.length > 0 && !alike && loaded.data?.field && (
+          <section className="panel groups-pane">
+            <div className="panel-head"><h2>Groups</h2></div>
+            <div className="group-rows">
+              {types.map((type, i) => (
+                <div className="group-row" key={type.id} tabIndex={0} onPointerEnter={() => setFocus(type.id)} onPointerLeave={() => setFocus(null)} onFocus={() => setFocus(type.id)} onBlur={() => setFocus(null)}>
+                  <div className="group-row-top"><span className="group-dot" style={{ background: colors[i] }} /><b>{type.headline}</b><em>{rate(type.share)} of visits</em></div>
+                  <div className="group-row-body">
+                    {routes && <GroupSignature routes={routes} id={type.id} color={colors[i]} />}
+                    <div className="group-row-facts">
+                      {type.story?.summary && <p>{type.story.summary}</p>}
+                      {type.story?.goal && (
+                        <>
+                          <svg className="goal-share" width="100%" height="10" aria-hidden="true">
+                            <rect width="100%" height="10" rx="3" fill="var(--canvas)" />
+                            <rect width={`${Math.min(100, type.story.goal.rate * 100)}%`} height="10" rx="3" fill="var(--goal)" />
+                            <line x1={`${Math.min(100, type.story.goal.average * 100)}%`} x2={`${Math.min(100, type.story.goal.average * 100)}%`} y1="-2" y2="12" stroke="var(--ink)" strokeWidth="2" />
+                          </svg>
+                          <span className="muted">{rate(type.story.goal.rate)} reached {type.story.goal.name}, visits that interacted {rate(type.story.goal.average)}</span>
+                        </>
+                      )}
+                      {routes && <Link className="ask-link" to={{ pathname: "/pages/attention", search: traceSearch(search, type.id) }}>Trace this group</Link>}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
+      {alike && loaded.data?.field && (() => {
+        const did = whatPeopleDid(loaded.data.field, loaded.data.sections, inactive?.count ?? 0);
+        return did && (
+          <section className="panel">
+            <div className="panel-head"><h2>What people did</h2></div>
+            <div className="panel-body did-list">
+              {did.rows.map(row => (
+                <div className="did-row" key={row.key}>
+                  <span>{row.label}</span><b className="num">{rate(row.share)}</b>
+                  <div className="meter" aria-hidden="true"><i style={{ width: `${row.share * 100}%` }} /></div>
+                </div>
+              ))}
+              <p className="muted">Each of the {did.total.toLocaleString()} visits is counted once, under the last of these it did.{did.noLayout ? " This page has no layout picture yet, so reading on means scrolling past halfway." : ""}</p>
+            </div>
+          </section>
+        );
+      })()}
       {types.length === 0 ? (
         <section className="panel"><p className="empty">{source?.failure?.message || `Not enough ${device} visits yet to sort them into groups.`}</p></section>
       ) : (
@@ -117,7 +169,10 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
           <div className="panel-head"><h2>What goes with reaching {result.goal?.name}</h2></div>
           <div className="panel-body">
             {drivers.intro && <p className="muted">{drivers.intro}</p>}
-            <ul className="driver-list">{drivers.lines.map(line => <li key={line}>{line}</li>)}</ul>
+            {patterns && <PatternDumbbells patterns={patterns} goal={result.goal?.name ?? "the goal"} />}
+            <details className="driver-more"><summary>Read these as sentences</summary>
+              <ul className="driver-list">{drivers.lines.map(line => <li key={line}>{line}</li>)}</ul>
+            </details>
             <p className="muted">These go together with reaching the goal. They don't show that one causes the other.</p>
           </div>
         </section>
@@ -145,4 +200,10 @@ function FieldPanel({ loaded, grouped, focus, noun, groups }: { loaded: ReturnTy
       </div>
     </section>
   );
+}
+
+function traceSearch(search: string, group: number) {
+  const next = new URLSearchParams(search);
+  next.set("group", String(group));
+  return `?${next}`;
 }

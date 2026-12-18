@@ -5,6 +5,8 @@ const { mainGoalFor } = require("./goalHits");
 const { clickMatches, formMatches } = require("./goals");
 const { within } = require("./planView");
 const { screenClock } = require("./visitTimes");
+const { unpackGroups } = require("./visitField");
+const { latestVisitData } = require("./siteData");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_S = 2, STEPS = 46, ROWS = 24;
@@ -171,22 +173,55 @@ function changeWindows(changes, page, now = Date.now()) {
     return { day, note, before: [at - CHANGE_DAYS * DAY_MS, at], after: [at + DAY_MS, at + (CHANGE_DAYS + 1) * DAY_MS] };
 }
 
-async function pageTrace(site, page, device, { view = null, now = Date.now() } = {}) {
+async function pageTrace(site, page, device, { view = null, group = null, now = Date.now() } = {}) {
     const shot = await PageShot.findOne({ site_key: site.key, page, device, error: null, layout: { $exists: true } }, { layout: 1, page_height: 1 }).lean();
     if (!shot) return null;
     const base = {
         site_key: site.key, page, end_time: { $ne: null }, detailed: { $ne: false }, events_trimmed_at: { $exists: false },
         device_type: device === "mobile" ? "mobile" : { $ne: "mobile" }
     };
-    const load = (dates = {}) => Session.find({ ...base, ...dates }, { events: 1, start_time: 1, end_time: 1, goal_hits: 1, _id: 0 })
+    const load = (dates = {}) => Session.find({ ...base, ...dates }, { events: 1, start_time: 1, end_time: 1, goal_hits: 1, session_id: 1, _id: 0 })
         .sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
     const shown = (site.page_changes || []).filter(c => !view?.sinceDay || c.day >= view.sinceDay);
     const windows = changeWindows(shown, page, now);
     const during = ([from, to]) => load({ start_time: { $gte: from, $lt: to } });
+    if (group !== null) return groupTrace({ site, page, device, view, group, shot, load });
     const [goal, sessions, before, after] = await Promise.all([
         mainGoalFor(site.key, page), load(within({}, view)), windows ? during(windows.before) : [], windows ? during(windows.after) : []
     ]);
     return buildTrace({ shot, sessions, goal, change: windows && { ...windows, before, after } });
 }
 
-module.exports = { pageTrace, buildTrace, changeWindows };
+// The trace of one visitor group, from the visits the latest analysis put in it. Change windows compare everyone, so they are left out.
+async function groupTrace({ site, page, device, view, group, shot, load }) {
+    const stored = await latestVisitData(site.key, page, view);
+    const members = unpackGroups(stored?.visit_groups?.[device]);
+    if (!members) return null;
+    const [goal, sessions] = await Promise.all([mainGoalFor(site.key, page), load(within({}, view))]);
+    return buildTrace({ shot, sessions: sessions.filter(s => members[s.session_id] === group), goal });
+}
+
+// Each group's usual position down the page over the first minute, beside everyone's, from the sessions loaded once.
+async function groupRoutes(site, page, device, { view = null } = {}) {
+    const stored = await latestVisitData(site.key, page, view);
+    const members = unpackGroups(stored?.visit_groups?.[device]);
+    const shot = await PageShot.findOne({ site_key: site.key, page, device, error: null, layout: { $exists: true } }, { page_height: 1 }).lean();
+    if (!members || !(shot?.page_height > 0)) return null;
+    const sessions = await Session.find({
+        site_key: site.key, page, end_time: { $ne: null }, detailed: { $ne: false }, events_trimmed_at: { $exists: false },
+        device_type: device === "mobile" ? "mobile" : { $ne: "mobile" }, ...within({}, view)
+    }, { events: 1, start_time: 1, end_time: 1, session_id: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
+    const byGroup = {}, all = [];
+    for (const session of sessions) {
+        const visit = readVisit(session, shot.page_height, null);
+        if (!visit) continue;
+        all.push(visit);
+        const group = members[session.session_id];
+        if (group !== undefined) (byGroup[group] ||= []).push(visit);
+    }
+    const everyone = cohort(all);
+    if (!everyone) return null;
+    return { step: STEP_S, all: everyone.mid, groups: Object.fromEntries(Object.entries(byGroup).map(([id, list]) => [id, cohort(list)?.mid ?? null])) };
+}
+
+module.exports = { pageTrace, groupRoutes, buildTrace, changeWindows };

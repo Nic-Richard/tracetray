@@ -624,3 +624,9 @@ export interface VisitorField {
   changes: { day: string; note: string | null }[];
   needs_refresh?: boolean;
 }
+
+export interface GroupRoutes {
+  step: number;
+  all: (number | null)[];
+  groups: Record<string, (number | null)[] | null>;
+}

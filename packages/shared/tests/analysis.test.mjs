@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alikeNote, analysisAdvice, analysisPeriod, analysisScope, findingScope, deviceGoal, goalDrivers, groupCountNote, inactiveVisits, traitRows, visitCount, visitorIntro, visitorTypes } from "../src/analysis.ts";
+import { alikeNote, analysisAdvice, analysisPeriod, analysisScope, findingScope, deviceGoal, goalDrivers, groupCountNote, inactiveVisits, traitRows, visitCount, visitorIntro, visitorTypes, whatPeopleDid } from "../src/analysis.ts";
 import { groupColorSlots } from "../src/palette.ts";
 
 function fixture() {
@@ -160,4 +160,16 @@ test("scope keeps device periods and exclusions separate without inventing legac
   assert.equal(groupCountNote(result, "desktop"), null);
   delete result.k_rationale.goal_informed;
   assert.match(groupCountNote(result, "desktop"), /doesn't record whether/);
+});
+
+test("what people did counts each visit once, under the last thing it did", () => {
+  const dot = (depth, acted) => [0, 0, 0, -1, depth, 0, 0, acted];
+  const field = { visits: 4, dots: [dot(10, 0), dot(60, 0), dot(90, 1), dot(5, 1)], sources: [], weeks: { from: 0, n: 1 }, explained: 0.5 };
+  const sections = [{ name: "Top", from: 0 }, { name: "Next", from: 0.4 }];
+  const did = whatPeopleDid(field, sections, 4);
+  assert.equal(did.total, 8);
+  assert.deepEqual(did.rows.map(r => [r.key, r.share]), [["left", 0.5], ["stayed", 0.125], ["read", 0.125], ["acted", 0.25]]);
+  assert.equal(did.noLayout, false);
+  assert.equal(whatPeopleDid(field, [], 0).noLayout, true);
+  assert.equal(whatPeopleDid({ ...field, dots: [] }, sections, 0), null);
 });

@@ -1,4 +1,4 @@
-import type { AnalysisResult, ChangeFinding, Cluster, ClusterStory, Device, DeviceAnalysis, GoalPatterns, Interpretation, Trait } from "./types";
+import type { AnalysisResult, ChangeFinding, Cluster, ClusterStory, Device, DeviceAnalysis, GoalPatterns, Interpretation, Trait, VisitorField } from "./types";
 
 export function interpretationOf(result: AnalysisResult | null | undefined): Interpretation | null {
   return result?.interpretation || result?.ai_interpretation || null;
@@ -258,4 +258,27 @@ export function goalDrivers(result: AnalysisResult | null | undefined, device: D
     ? `${found.visits.toLocaleString()} ${device} visits were still on the page after ${found.after_s} seconds, and ${found.reached.toLocaleString()} of them went on to reach ${found.goal}. Each line compares what they had done by then.${checked}`
     : `${found.visits.toLocaleString()} ${device} visits, ${found.reached.toLocaleString()} reached ${found.goal}. Only what happened before reaching it counts.${checked}`;
   return { intro, lines };
+}
+
+export interface WhatPeopleDid {
+  total: number;
+  rows: { key: "left" | "stayed" | "read" | "acted"; label: string; share: number }[];
+  /** True when the page has no layout, so "read a section" stands in as scrolling past halfway. */
+  noLayout: boolean;
+}
+
+/** One category per visit, later ones winning: left without interacting, stayed near the top, read on past the first section, clicked or tapped. Shares only; no goal rates. */
+export function whatPeopleDid(field: NonNullable<VisitorField["field"]>, sections: VisitorField["sections"], leftCount: number): WhatPeopleDid | null {
+  const total = field.visits + leftCount;
+  if (!field.dots.length || total <= 0) return null;
+  const pastFirst = sections.length > 1 ? sections[1].from * 100 : 50;
+  const counts = { left: leftCount, stayed: 0, read: 0, acted: 0 };
+  const scale = field.visits / field.dots.length;
+  for (const d of field.dots) counts[d[7] ? "acted" : d[4] >= pastFirst ? "read" : "stayed"] += scale;
+  const labels = { left: "Left without doing anything", stayed: "Stayed near the top", read: "Read on past the first section", acted: "Clicked or tapped" } as const;
+  return {
+    total,
+    noLayout: sections.length < 2,
+    rows: (Object.keys(labels) as (keyof typeof labels)[]).map(key => ({ key, label: labels[key], share: counts[key] / total }))
+  };
 }
