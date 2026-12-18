@@ -22,12 +22,12 @@ def fit_goal(frame, device="desktop"):
                           fill_features=analyze.FILL_TYPICAL, unskewed=analyze.UNSKEWED, excluded=analyze.CLUSTER_EXCLUDED)
 
 
-def cluster_frame(frame, truth=None, reached=None, fill_seed=42, engineered=False):
+def cluster_frame(frame, truth=None, fill_seed=42, engineered=False):
     measures = frame if engineered else analyze.engineer_desktop_features(frame)
     features = list(frame.columns) if engineered else analyze.DESKTOP_ENGINEERED_FEATURES
     X, used, transformed = analyze.clustering_matrix(measures, features, fill_seed=fill_seed)
     size = analyze.min_group_size(len(frame))
-    _, k, labels, sil, _, stability, verdict = analyze.cluster(X, analyze.compute_k_range(len(frame), size), size, reached)
+    _, k, labels, sil, _, stability, verdict = analyze.cluster(X, analyze.compute_k_range(len(frame), size), size)
     snapshot = {"spread": dict(zip(used, transformed.std(axis=0).tolist())), "clusters": []}
     for group in sorted(set(labels)):
         mask = labels == group
@@ -103,23 +103,19 @@ def switch_rate(first, second):
 
 
 def groups_case(seeds, n, fill_seeds):
-    aris, without_goal, no_groups, continuous, switches, missing_switches, fill_aris = [], [], [], [], [], [], []
+    aris, no_groups, continuous, switches, missing_switches, fill_aris = [], [], [], [], [], []
     overlapping_personas, forced_personas = [], []
     independent, overlapping = [], []
     for seed in range(seeds):
         frame, truth = planted_visits(seed + 300, n)
-        reached = np.random.default_rng(seed + 400).random(n) < np.array([0.9, 0.1, 0.5])[truth]
-        plain = cluster_frame(frame, truth)
-        planted = cluster_frame(frame, truth, reached)
-        aris.append(adjusted_rand_score(truth, planted["labels"]))
-        without_goal.append(adjusted_rand_score(truth, plain["labels"]))
+        aris.append(adjusted_rand_score(truth, cluster_frame(frame, truth)["labels"]))
         ambiguous, ambiguous_truth = desktop_visits(np.random.default_rng(seed + 300), n, scroll_only=0.15)
         ambiguous_result = cluster_frame(ambiguous, ambiguous_truth)
         overlapping_personas.append(adjusted_rand_score(ambiguous_truth, ambiguous_result["labels"]))
         ambiguous_X, _, _ = analyze.clustering_matrix(analyze.engineer_desktop_features(ambiguous), analyze.DESKTOP_ENGINEERED_FEATURES)
         forced_personas.append(adjusted_rand_score(ambiguous_truth, analyze.fit_kmeans(ambiguous_X, 3).labels_))
         empty, _ = desktop_visits(np.random.default_rng(seed + 500), n, [(1, 0.03, 40, 0.5, 0.5)], scroll_only=0.2)
-        no_groups.append(cluster_frame(empty, reached=np.random.default_rng(seed).random(n) < 0.5)["structure"])
+        no_groups.append(cluster_frame(empty)["structure"])
         continuous.append(cluster_frame(continuous_measures(seed + 600, n), engineered=True)["structure"])
 
         first, first_truth = planted_visits(seed + 700, n, scroll_only=0.15)
@@ -155,7 +151,7 @@ def groups_case(seeds, n, fill_seeds):
                 "false_new_rate": new / groups, "wrong_matches": wrong, "wrong_match_rate": wrong / groups}
 
     return {
-        "three_planted_groups": {"passed": min(aris) >= 0.8, "runs": seeds, "ari": summary(aris), "ari_without_goal": summary(without_goal)},
+        "three_planted_groups": {"passed": min(aris) >= 0.8, "runs": seeds, "ari": summary(aris)},
         "overlapping_personas": {"diagnostic_only": True, "runs": seeds, "ari": summary(overlapping_personas), "ari_when_forced_to_three": summary(forced_personas)},
         "no_real_groups": {"passed": all(v == "none" for v in no_groups), "runs": seeds,
             "false_group_rate": sum(v != "none" for v in no_groups) / seeds, "confident_group_rate": no_groups.count("clear") / seeds, "verdicts": no_groups},

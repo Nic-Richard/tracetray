@@ -20,27 +20,15 @@ const Session = mongoose.model("Session", SessionSchema, "sessions");
 const MAX_SESSIONS_PER_DEVICE = 20000;
 const WINDOW_DAYS = Number(process.env.TRACETRAY_WINDOW_DAYS) || 90;
 
-const WINDOWS_S = [5, 10, 20, 40, 80, 160];
-
 function sourceOf(session) {
     try { return sourceName(session.referrer, new URL(session.page).origin) || "unknown"; } catch { return "unknown"; }
 }
 
-// For a click or form goal: the visit's measures over each of its first seconds that end before the goal (or before
-// the visit ends). The goal model compares every visit over one of these, so it never sees the goal click itself.
-function goalWindows(session, goal, measure) {
-    if (!goal || (goal.type !== "click" && goal.type !== "form")) return {};
-    const events = session.events || [];
-    const reached = (session.goal_hits || []).includes(goal.id);
-    const at = reached ? events.findIndex(e => clickMatches(goal, e) || formMatches(goal, e)) : -1;
-    const stop = at >= 0 ? events[at].timestamp : session.end_time;
-    const windows = {};
-    for (const seconds of WINDOWS_S) {
-        const end = session.start_time + seconds * 1000;
-        if (!(end < stop)) break;
-        windows[seconds] = measure({ ...session, events: events.filter(e => e.timestamp < end), end_time: end });
-    }
-    return { goal_after_ms: at >= 0 ? stop - session.start_time : null, windows };
+// The goal's own click or form submit is left out of the measures, or the groups would partly be defined by the outcome
+// they are later compared on.
+function withoutGoal(session, goal) {
+    if (!goal || (goal.type !== "click" && goal.type !== "form")) return session;
+    return { ...session, events: (session.events || []).filter(e => !clickMatches(goal, e) && !formMatches(goal, e)) };
 }
 
 // The links and buttons a visit clicked or tapped, once each, so each group's most clicked targets can be named.
@@ -103,8 +91,7 @@ async function run() {
             goal_hits: session.goal_hits || [],
             source: sourceOf(session),
             click_targets: clickTargets(session),
-            ...desktopFeatures(session),
-            ...goalWindows(session, goal, desktopFeatures)
+            ...desktopFeatures(withoutGoal(session, goal))
         }));
 
         const mobileMeasures = session => ({
@@ -120,8 +107,7 @@ async function run() {
             goal_hits: session.goal_hits || [],
             source: sourceOf(session),
             click_targets: clickTargets(session),
-            ...mobileMeasures(session),
-            ...goalWindows(session, goal, mobileMeasures)
+            ...mobileMeasures(withoutGoal(session, goal))
         }));
         const desktopDataset = desktop.rows, mobileDataset = mobile.rows;
 

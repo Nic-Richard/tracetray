@@ -141,7 +141,7 @@ export default function VisitorGroups({ result }: { result: AnalysisResult }) {
                     {rate(story.goal.rate)} reached {story.goal.name}
                   </Text>
                   <Text style={styles.muted}>
-                    {device} average {rate(story.goal.average)}
+                    {device} visits that interacted {rate(story.goal.average)}
                   </Text>
                 </View>
               ) : null}

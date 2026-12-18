@@ -205,7 +205,7 @@ test("a closing account cannot start an analysis or recreate its results", async
     assert.equal(state.running.tt_test, false);
 });
 
-test("goal windows never include the goal itself and both sides use the same windows", async () => {
+test("the goal's own click stays out of the measures, and every other click is kept", async () => {
     const start = 1_000_000;
     const click = (t, text) => ({ type: "click", timestamp: start + t, target: { text } });
     const sessions = [
@@ -247,13 +247,12 @@ test("goal windows never include the goal itself and both sides use the same win
     });
     await done;
     const rows = Object.fromEntries(JSON.parse(written["dataset_tt_test_desktop.json"]).map(r => [r.session_id, r]));
-    assert.equal(rows.buyer.goal_after_ms, 25000);
     assert.equal(rows.buyer.start_time, start);
     assert.equal(rows.browser.start_time, start);
-    assert.deepEqual(Object.keys(rows.buyer.windows), ["5", "10", "20"]);
-    assert.ok(Object.values(rows.buyer.windows).every(w => !w.clicks.includes("Add to cart")));
-    assert.deepEqual(Object.keys(rows.browser.windows), ["5", "10", "20", "40"]);
-    assert.equal(rows.browser.goal_after_ms, null);
+    assert.deepEqual(rows.buyer.clicks, ["Size guide", "Reviews"]);
+    assert.deepEqual(rows.browser.clicks, ["Size guide", "Reviews"]);
+    assert.equal(rows.buyer.windows, undefined);
+    assert.equal(rows.buyer.goal_after_ms, undefined);
     const meta = JSON.parse(written["dataset_tt_test_meta.json"]);
     assert.equal(meta.desktop.scope.from, new Date(start).toISOString());
     assert.ok(Date.parse(meta.desktop.scope.to) > start);

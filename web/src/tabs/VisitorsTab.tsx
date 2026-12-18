@@ -59,7 +59,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
                 {type.story?.goal && (
                   <p className="group-goal">
                     <span className={`verdict ${type.story.goal.standing === "above" ? "better" : type.story.goal.standing === "below" ? "worse" : ""}`}>{rate(type.story.goal.rate)} reached {type.story.goal.name}</span>
-                    <small>{device} average {rate(type.story.goal.average)}</small>
+                    <small>{device} visits that interacted {rate(type.story.goal.average)}</small>
                   </p>
                 )}
                 {type.lever && <p className="who-lever" title={type.lever.full}>{type.lever.short}</p>}

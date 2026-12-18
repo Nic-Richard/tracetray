@@ -10,7 +10,6 @@ import warnings
 import numpy as np
 import pandas as pd
 
-import goal_model
 import group_shifts
 import time
 
@@ -35,8 +34,6 @@ MAX_GROUPS = 5
 MIN_GROUP_SIZE = 8
 # A smaller k wins unless a larger one separates visitors clearly better.
 SILHOUETTE_TOLERANCE = 0.02
-GOAL_SILHOUETTE_TOLERANCE = 0.06
-GOAL_SEPARATION_GAIN = 0.05
 NULL_REPS = 10
 STABILITY_REPS = 10
 SILHOUETTE_SAMPLE = 2000
@@ -222,24 +219,12 @@ def compute_k_range(n_sessions, min_size):
     return range(2, min(n_sessions // min_size, MAX_GROUPS) + 1)
 
 
-def goal_separation(labels, reached):
-    """Cramér's V between the groups and reaching the goal: 0 when every group converts alike, 1 when the groups
-    split converters from the rest completely."""
-    table = pd.crosstab(labels, reached).to_numpy()
-    if table.shape[1] < 2:
-        return 0.0
-    expected = table.sum(axis=1, keepdims=True) * table.sum(axis=0, keepdims=True) / table.sum()
-    chi2 = float(((table - expected) ** 2 / expected).sum())
-    return float(np.sqrt(chi2 / (table.sum() * (min(table.shape) - 1))))
-
-
-def select_k(X, k_range, min_size, reached=None):
+def select_k(X, k_range, min_size):
     rows = []
     for k in k_range:
         km = fit_kmeans(X, k)
         sizes = np.bincount(km.labels_, minlength=k)
         rows.append({
-            "goal_separation": goal_separation(km.labels_, reached) if reached is not None else None,
             "k": k,
             "silhouette": silhouette(X, km.labels_),
             "davies_bouldin": davies_bouldin_score(X, km.labels_),
@@ -253,18 +238,7 @@ def select_k(X, k_range, min_size, reached=None):
     if viable.empty:
         return metrics, None
     best = viable["silhouette"].max()
-    chosen = int(viable[viable["silhouette"] >= best - SILHOUETTE_TOLERANCE]["k"].min())
-    if reached is None:
-        return metrics, chosen
-    # Silhouette favours fewer groups and can merge two that convert very differently. A larger k wins only if it
-    # still separates nearly as well, holds up on resampling and splits converters clearly better.
-    current = float(metrics.loc[metrics["k"] == chosen, "goal_separation"].values[0])
-    for row in viable[(viable["k"] > chosen) & (viable["silhouette"] >= best - GOAL_SILHOUETTE_TOLERANCE)].itertuples():
-        if row.goal_separation >= current + GOAL_SEPARATION_GAIN:
-            labels = fit_kmeans(X, row.k).labels_
-            if stability(X, row.k, labels) >= 0.75:
-                chosen, current = int(row.k), row.goal_separation
-    return metrics, chosen
+    return metrics, int(viable[viable["silhouette"] >= best - SILHOUETTE_TOLERANCE]["k"].min())
 
 
 def null_silhouettes(X, k):
@@ -305,8 +279,8 @@ def structure_verdict(sil, null, stab):
     return "none"
 
 
-def cluster(X, k_range, min_size, reached=None):
-    k_metrics, best_k = select_k(X, k_range, min_size, reached)
+def cluster(X, k_range, min_size):
+    k_metrics, best_k = select_k(X, k_range, min_size)
     if best_k is None:
         # Every split leaves a group too small to describe: a few unusual visits, not real groups.
         labels = fit_kmeans(X, 2).labels_
@@ -469,10 +443,8 @@ def main(device, site_key):
         return failure("no_variation", n_sessions, n_sessions, "No reliable groups found: the recorded measures don't vary across these visits.")
 
     goal = json.loads(os.environ.get("TRACETRAY_GOAL") or "null")
-    reached = df_raw["goal_hits"].apply(lambda hits: isinstance(hits, list) and goal["id"] in hits).to_numpy()         if goal and "goal_hits" in df_raw.columns else None
-    if reached is not None and min(reached.sum(), (~reached).sum()) < goal_model.MIN_EACH_SIDE:
-        reached = None
-    k_metrics, best_k, km_labels, sil, null, stab, verdict = cluster(X, k_range, min_size, reached)
+    outcome = df_raw["goal_hits"].apply(lambda hits: isinstance(hits, list) and goal["id"] in hits).to_numpy() if goal and "goal_hits" in df_raw.columns else None
+    k_metrics, best_k, km_labels, sil, null, stab, verdict = cluster(X, k_range, min_size)
     print(k_metrics.to_string(index=False))
     small_groups = null is None
     print(f"\nk={best_k} silhouette={sil:.3f} null_max={max(null) if null else '-'} stability={stab} structure={verdict}")
@@ -500,10 +472,9 @@ def main(device, site_key):
         "spread": dict(zip(used, T.std(axis=0).round(4).tolist())),
         "centres": {int(c): dict(zip(used, T[km_labels == c].mean(axis=0).round(4).tolist())) for c in set(km_labels)},
         "shifts": group_shifts.shifts(df_raw["start_time"].to_numpy(), km_labels, df[used].to_numpy(dtype=float), used, int(time.time() * 1000), X,
-            df_raw["goal_hits"].apply(lambda hits: isinstance(hits, list) and goal["id"] in hits).to_numpy() if goal and "goal_hits" in df_raw.columns else None,
+            outcome,
             df_raw["source"].fillna("unknown").to_numpy() if "source" in df_raw.columns else None)
-            if "start_time" in df_raw.columns else None,
-        "goal_informed_k": reached is not None
+            if "start_time" in df_raw.columns else None
     }
     return df_out, km_labels, cluster_means, k_metrics, quality
 
@@ -572,7 +543,7 @@ if __name__ == "__main__":
                 "null_silhouette_max": info["null_silhouette_max"],
                 "small_groups":        info["small_groups"],
                 "features_used":       info["features_used"],
-                "goal_informed":       info["goal_informed_k"],
+                "goal_informed":       False,
                 "selection_basis":     f"smallest k within {SILHOUETTE_TOLERANCE} of the best silhouette, at most {MAX_GROUPS} groups of at least {info['min_group_size']} visits"
             },
             **visits

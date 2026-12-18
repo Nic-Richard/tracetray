@@ -20,9 +20,9 @@ interface Row {
 function GoalBar({ goal, name }: { goal: NonNullable<Row["goal"]>; name: string }) {
   const tone = goal.standing === "above" ? "good" : goal.standing === "below" ? "bad" : "";
   return (
-    <div className="who-goal" aria-label={`${percent(goal.rate)} reached ${name}, against ${percent(goal.average)} on average`}>
+    <div className="who-goal" aria-label={`${percent(goal.rate)} reached ${name}, against ${percent(goal.average)} of visits that interacted`}>
       <div className="who-goal-track"><i style={{ width: percent(goal.rate), background: "var(--goal)" }} />{goal.average !== goal.rate && <span className="average" style={{ left: percent(goal.average) }} />}<span style={{ left: percent(goal.rate) }} /></div>
-      <small><span><b className={tone}>{percent(goal.rate)}</b> reached {name}</span>{goal.average !== goal.rate && <span>average {percent(goal.average)}</span>}</small>
+      <small><span><b className={tone}>{percent(goal.rate)}</b> reached {name}</span>{goal.average !== goal.rate && <span>interacting visits {percent(goal.average)}</span>}</small>
     </div>
   );
 }

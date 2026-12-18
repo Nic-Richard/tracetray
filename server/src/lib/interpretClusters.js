@@ -340,10 +340,13 @@ function describeCluster(cluster, base, significance, archetypes, taken, used) {
     return { key: archetype?.key || "composed", headline, body, summary: meaning, traits: traitData, suggestions: [] };
 }
 
-// Each group's goal rate against every other visit on the device (two-proportion test), "above" or "below" only
+// Each group's goal rate against the other visits that interacted (two-proportion test), "above" or "below" only
 // where it holds after Holm's correction across the groups, so no group is called a winner or loser by chance.
-function goalStandings(clusters, goal, visits, reachedAll) {
-    const average = reachedAll / visits;
+// Visits that never interacted aren't in any group, so counting them in the rest would make every group look better.
+function goalStandings(clusters, goal) {
+    const visits = clusters.reduce((sum, c) => sum + (c.n || 0), 0);
+    const reachedAll = clusters.reduce((sum, c) => sum + (c.goal_hits?.[goal.id] || 0), 0);
+    const average = visits ? reachedAll / visits : 0;
     const rows = clusters.map(c => {
         const n = c.n || 0, reached = c.goal_hits?.[goal.id] || 0;
         const rate = n ? reached / n : 0;
@@ -358,7 +361,7 @@ function goalStandings(clusters, goal, visits, reachedAll) {
 }
 
 function goalSentence(standing, goal, deviceLabel) {
-    const against = `against ${pct(standing.average)} of ${deviceLabel} visits`;
+    const against = `against ${pct(standing.average)} of ${deviceLabel} visits that interacted`;
     if (standing.standing === "above") return `${pct(standing.rate)} of them reach ${goal.name}, ${against}.`;
     if (standing.standing === "below") return standing.reached === 0 ? `None of them reach ${goal.name}, ${against}.` : `Only ${pct(standing.rate)} of them reach ${goal.name}, ${against}.`;
     return "";
@@ -417,7 +420,7 @@ function adviceFor(cluster, story, base, goal, deviceLabel, visits, pagePath) {
     const group = story.headline.toLowerCase();
     const who = `${story.headline} (${pct((cluster.n || 0) / visits)} of ${deviceLabel} visits)`;
     const reach = standing.reached === 0 ? `none of them reach ${goal.name}` : `only ${pct(standing.rate)} reach ${goal.name}`;
-    const vs = `against ${pct(standing.average)} overall`;
+    const vs = `against ${pct(standing.average)} of visits that interacted`;
 
     const depth = cluster.feature_means?.scroll_depth_reached;
     const position = goal.position?.[deviceLabel === "mobile" ? "mobile" : "desktop"];
@@ -460,15 +463,13 @@ function describeDevice(result, archetypes, deviceLabel, goal = null, pagePath =
     for (const c of naming) stories[c.id] = describeCluster(c, base, significance, archetypes, taken, used);
 
     // With a goal and enough visits reaching it, groups are judged by it, and suggestions start with the
-    // groups falling furthest short. The average counts every visit on the device, including those that
-    // never interacted and so aren't in any group.
+    // groups falling furthest short.
     let priority = ordered, goalAverage = null;
     const grouped = clusters.reduce((sum, c) => sum + (c.goal_hits?.[goal?.id] || 0), 0);
-    const reached = grouped + (result.inactive_goal_hits?.[goal?.id] || 0);
     const visits = base.total + (result.inactive_count || 0);
-    if (goal && reached >= 5) {
-        const average = goalAverage = reached / visits;
-        const standings = goalStandings(clusters, goal, visits, reached);
+    if (goal && grouped >= 5) {
+        const standings = goalStandings(clusters, goal);
+        const average = goalAverage = Object.values(standings)[0]?.average ?? 0;
         for (const c of clusters) addGoal(stories[c.id], standings[c.id], goal, deviceLabel);
         const missing = c => (c.n || 0) * Math.max(0, average - standings[c.id].rate);
         priority = [...ordered].sort((a, b) => missing(b) - missing(a) || (b.n || 0) - (a.n || 0));
@@ -489,7 +490,7 @@ function alikeNote(result, label, goal, goalAverage) {
     const actions = weightedMean(result, label === "mobile" ? "tap_rate" : "click_rate");
     const parts = [`No reliable groups found among these ${label} visits. The measures below describe them together; this doesn't establish that they all behave alike.`];
     if (depth != null && actions != null) parts.push(`On average they get ${pct(depth)} of the way down the page and ${label === "mobile" ? "tap" : "click"} about ${(actions * 60).toFixed(1)} times a minute.`);
-    if (goal && goalAverage != null) parts.push(`${pct(goalAverage)} of ${label} visits reach ${goal.name}.`);
+    if (goal && goalAverage != null) parts.push(`${pct(goalAverage)} of ${label} visits that interacted reach ${goal.name}.`);
     return parts.join(" ");
 }
 

@@ -163,7 +163,7 @@ test("with a goal, groups that clearly reach it more are called working and the 
     const result = interpretClusters({ desktop: withGoal, pageUrl: "https://example.com/", goal: { id: "g1", name: "checkout", type: "click", match: { text: "Checkout" }, position: { desktop: 0.6 } } });
     const [readers, scanners] = [result.cluster_stories[0], result.cluster_stories[1]];
     assert.equal(readers.goal.standing, "above");
-    assert.match(readers.body, /^50% of them reach checkout, against 31% of desktop visits\./);
+    assert.match(readers.body, /^50% of them reach checkout, against 31% of desktop visits that interacted\./);
     assert.deepEqual(readers.suggestions, []);
     assert.equal(scanners.goal.standing, "below");
     assert.match(scanners.body, /Only 4% of them reach checkout/);
@@ -172,14 +172,24 @@ test("with a goal, groups that clearly reach it more are called working and the 
     assert.match(result.site_summary, /^58% of desktop visitors are methodical readers\./);
 });
 
-test("visits that never interacted count toward the goal average, and a group that never reaches it says so", () => {
+test("visits that never interacted are left out of the comparison, and a group that never reaches the goal says so", () => {
     const withGoal = structuredClone(readerAndScanner);
     withGoal.clusters[0].goal_hits = { g1: 35 };
     withGoal.inactive_count = 80;
     withGoal.inactive_goal_hits = { g1: 1 };
     const result = interpretClusters({ desktop: withGoal, goal: { id: "g1", name: "checkout" } });
-    assert.match(result.cluster_stories[0].body, /against 18% of desktop visits/);
+    assert.match(result.cluster_stories[0].body, /against 29% of desktop visits that interacted/);
     assert.match(result.cluster_stories[1].body, /^None of them reach checkout/);
+});
+
+test("groups that convert alike aren't called above or below however many visits never interacted", () => {
+    const alike = structuredClone(readerAndScanner);
+    alike.clusters[0].goal_hits = { g1: 21 };
+    alike.clusters[1].goal_hits = { g1: 15 };
+    alike.inactive_count = 600;
+    alike.inactive_goal_hits = { g1: 0 };
+    const result = interpretClusters({ desktop: alike, goal: { id: "g1", name: "checkout" } });
+    assert.deepEqual(Object.values(result.cluster_stories).map(story => story.goal.standing), ["about", "about"]);
 });
 
 test("when no grouping holds up, visitors are described as alike and no group is acted on", () => {
