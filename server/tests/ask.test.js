@@ -142,3 +142,11 @@ test("each lookup draws what it found, and nothing for an empty result", () => {
     assert.equal(chartFor("get_top_clicks", []), null);
     assert.equal(chartFor("get_goals", "This website has no goals yet."), null);
 });
+
+test("a page the owner is looking at reaches the model, masked", async () => {
+    const client = fakeClient([{ stop_reason: "end_turn", usage, content: [{ type: "text", text: "Fine." }] }]);
+    await askAnalytics({ siteKey: "tt_mine", siteName: "Example", page: "https://shop.example/reset/:token", question: "How is this page doing?", client });
+    const first = client.requests[0].messages.at(-1).content;
+    assert.match(first, /looking at the page https:\/\/shop\.example\/reset\/:token/);
+    assert.match(first, /How is this page doing\?$/);
+});

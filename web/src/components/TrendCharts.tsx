@@ -2,6 +2,7 @@ import { Line } from "react-chartjs-2";
 import { CategoryScale, Chart, LinearScale, LineElement, PointElement, Tooltip } from "chart.js";
 import { percent, type UxTrendPoint } from "@tracetray/shared";
 import { cssVar, useThemeVersion } from "../lib/palette";
+import DataTable from "./DataTable";
 
 Chart.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip);
 
@@ -105,6 +106,10 @@ export default function TrendCharts({ points, changes = [] }: { points: UxTrendP
     <p className="tab-intro">Each point is one week of visits, starting Monday; the hollow one is this week so far. It's compared with the weeks before it once it has {MIN_WEEK_VISITS} visits.</p>
     {points.every(p => !p.visits)
       ? <section className="panel"><p className="empty">No visits to this page in the last few weeks.</p></section>
-      : <div className="trend-grid">{MEASURES.map(measure => <MeasureCard key={measure.key} measure={measure} points={points} theme={theme} changes={changes} />)}</div>}
+      : <>
+        <div className="trend-grid">{MEASURES.map(measure => <MeasureCard key={measure.key} measure={measure} points={points} theme={theme} changes={changes} />)}</div>
+        <DataTable caption="Weekly measures" head={["Week from", "Visits", ...MEASURES.map(m => m.title)]}
+          rows={points.map(p => [p.week_start.slice(0, 10), p.visits, ...MEASURES.map(m => typeof p[m.key] === "number" ? m.format(p[m.key] as number) : "–")])} />
+      </>}
   </>;
 }

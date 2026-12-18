@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pageLabel, percent, type SiteFlow as SiteFlowData } from "@tracetray/shared";
 import { ease, reducedMotion, tween } from "../lib/motion";
+import DataTable from "./DataTable";
 
 const MIN_WIDTH = 640, STEPS = 5, NODE_W = 9, GAP = 30, TOP = 30, HEIGHT = 290;
 const OTHER = "other", LEFT = "left";
@@ -140,6 +141,8 @@ export default function SiteFlow({ flow }: { flow: SiteFlowData }) {
         </>
       )}
       {tip && <div className="chart-tip" style={{ left: tip.x, top: tip.y - 54 }}><b>{tip.title}</b><span>{tip.text}</span></div>}
+      <DataTable caption="Routes through the site" head={["Route", "Journeys"]}
+        rows={flow.routes.map(r => [r.steps.map(step => (step === null ? "Other pages" : pageLabel(step))).join(" → "), r.n])} />
       {flow.covered < flow.total && <p className="note">The busiest {flow.routes.length.toLocaleString()} routes cover {percent(flow.covered / flow.total)} of journeys.</p>}
     </div>
   );

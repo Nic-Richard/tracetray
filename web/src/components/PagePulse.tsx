@@ -6,6 +6,7 @@ import { useLoad } from "../lib/useLoad";
 import { PERIODS, totalsOf, utcToday } from "../lib/periods";
 import { interpretationOf } from "../lib/analysis";
 import Timeline from "./Timeline";
+import DataTable from "./DataTable";
 
 const FEW = 30;
 
@@ -68,6 +69,8 @@ export default function PagePulse({ page, timeseries, error, goal, result }: {
         </div>
       </div>
       <Timeline series={timeseries.series} changes={changes.data || []} />
+      <DataTable caption={`Visits per day, ${label}`} head={["Day (UTC)", "Desktop", "Phones", "Engaged"]}
+        rows={timeseries.series.filter(d => d.date >= days[from] && d.date <= days[to - 1]).map(d => [d.date, device === "mobile" ? 0 : d.desktop, device === "desktop" ? 0 : d.mobile, d.engaged])} />
       <div className="pulse-key">
         {device !== "mobile" && <span><i style={{ background: "var(--desktop)" }} />Desktop</span>}
         {device !== "desktop" && <span><i style={{ background: "var(--mobile)" }} />Phones</span>}

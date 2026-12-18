@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router";
 import { ApiError, type Account } from "@tracetray/shared";
 import DeleteAccount from "./sections/DeleteAccount";
 import { useApi } from "./api";
 import { SiteProvider, useSite } from "./state/site";
 import { SelectionProvider } from "./state/selection";
-import Rail from "./components/Rail";
+import Rail, { SECTIONS } from "./components/Rail";
 import PageTree from "./components/PageTree";
 import PageSheet from "./components/PageSheet";
 import JumpTo from "./components/JumpTo";
@@ -56,6 +56,19 @@ function Shell() {
   }, []);
 
   useEffect(() => { setSheetOpen(false); }, [pathname]);
+  const goTo = useNavigate();
+  const search = useLocation().search;
+  useEffect(() => {
+    const jump = (event: KeyboardEvent) => {
+      const section = SECTIONS[Number(event.key) - 1];
+      if (!section || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || document.querySelector("dialog[open]")) return;
+      if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+      event.preventDefault();
+      goTo({ pathname: section.to, search });
+    };
+    document.addEventListener("keydown", jump);
+    return () => document.removeEventListener("keydown", jump);
+  }, [goTo, search]);
   useEffect(() => {
     const open = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || document.querySelector("dialog[open]")) return;

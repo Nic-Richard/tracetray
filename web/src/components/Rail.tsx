@@ -7,7 +7,7 @@ import Menu from "./Menu";
 import SiteMenu from "./SiteMenu";
 import { useSite } from "../state/site";
 
-const SECTIONS = [
+export const SECTIONS = [
   { to: "/site", icon: "overview", label: "All pages", short: "Site" },
   { to: "/pages", icon: "pages", label: "Pages" },
   { to: "/ask", icon: "ask", label: "Ask" },
@@ -43,7 +43,7 @@ export default function Rail({ onReportBug, onJump }: { onReportBug: () => void;
     <nav className="rail" aria-label="Sections">
       <a className="rail-mark" href="/" title="TraceTray home"><img src="/logo-mark.svg" alt="TraceTray home" width="34" height="34" /></a>
       {SECTIONS.map(section => (
-        <NavLink key={section.to} to={{ pathname: section.to, search }} title={section.label} aria-label={section.label}
+        <NavLink key={section.to} to={{ pathname: section.to, search }} title={`${section.label} (${SECTIONS.indexOf(section) + 1})`} aria-label={section.label} aria-keyshortcuts={String(SECTIONS.indexOf(section) + 1)}
           className={({ isActive }) => `rail-link${isActive ? " active" : ""}${section.desktopOnly ? " rail-desktop" : ""}`}>
           <Icon name={section.icon} />
           <span>{section.short ?? section.label}</span>

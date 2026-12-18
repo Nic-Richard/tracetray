@@ -109,7 +109,7 @@ export function createApi({ baseUrl = "", getToken }: ApiOptions) {
     runAnalysis: (siteKey: string, permitToken: string, page: string | null) =>
       request<AnalysisRun>("POST", "/api/run-analysis", { body: { site_key: siteKey, permit_token: permitToken, page } }),
 
-    ask: (siteKey: string, question: string, history: AskTurn[]) => request<AskAnswer>("POST", "/api/ask", { siteKey, body: { question, history } }),
+    ask: (siteKey: string, question: string, history: AskTurn[], page?: string | null) => request<AskAnswer>("POST", "/api/ask", { siteKey, body: { question, history, page } }),
 
     reportBug: (siteKey: string, report: { category: BugCategory; description: string; dashboard_section?: string; page_url?: string }) =>
       request<{ id: string; created_at: string }>("POST", "/api/bug-reports", { siteKey, body: report }),

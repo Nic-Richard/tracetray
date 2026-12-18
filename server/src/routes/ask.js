@@ -3,6 +3,7 @@ const router = express.Router();
 const { getAuth } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
 const { Account } = require("../db/models");
+const { getPages } = require("../lib/siteData");
 const { resolveSiteKey, getAccountSites } = require("../lib/siteAccount");
 const { askAnalytics, ASK_MODEL } = require("../lib/askAnalytics");
 const { rateLimit } = require("../lib/rateLimit");
@@ -46,8 +47,12 @@ router.post("/api/ask", requireAuth(), userLimit, async (req, res) => {
         if (!siteHost && site?.url) {
             try { siteHost = new URL(site.url).hostname.replace(/^www\./, ""); } catch {}
         }
+        // Only a page this website really has can steer the answer.
+        const asked = typeof req.body.page === "string" ? req.body.page.slice(0, 300) : "";
+        const page = asked && (await getPages(siteKey)).some(p => p.page === asked) ? asked : null;
         const { answer, toolsUsed, evidence, usage } = await askAnalytics({
             siteKey,
+            page,
             siteName: site?.name || site?.url,
             siteHost,
             view: await viewFor(account, siteKey),

@@ -33,6 +33,8 @@ function fixed(value: number, feature: string): string {
   return value.toFixed(size >= 100 ? 0 : size >= 1 ? 2 : 3);
 }
 
+const UNIT_WORDS: Record<string, string> = { "per s": "per second", px: "pixels", "px/ms": "pixels per ms", ms: "milliseconds", bits: "bits", share: "share of the visit" };
+
 function csvCell(value: string | number): string {
   const text = String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -101,7 +103,7 @@ function Model({ title, data, result, device }: { title: string; data: DeviceAna
               const unused = used && !used.includes(feature);
               return (
                 <tr key={feature} className={unused ? "unused" : ""} title={unused ? "Not used to form the groups: it didn't vary, or repeats another feature" : undefined}>
-                  <td className={significant.has(feature) ? "strong" : ""}>{NAMES[feature] || feature}<small className="muted feature-key">{feature}{UNITS[feature] ? `, ${UNITS[feature]}` : ""}</small></td>
+                  <td className={significant.has(feature) ? "strong" : ""}>{NAMES[feature] || feature}<small className="muted feature-key">{UNITS[feature] ? `${UNIT_WORDS[UNITS[feature]] || UNITS[feature]}, ` : ""}{feature}</small></td>
                   {ordered.map(c => <td key={c.id} className="right num" style={tint(feature, c.feature_means[feature])}>{typeof c.feature_means[feature] === "number" ? fixed(c.feature_means[feature] as number, feature) : "–"}</td>)}
                   <td className="right num">{test?.effect_size != null ? test.effect_size.toFixed(2) : "–"}</td>
                 </tr>

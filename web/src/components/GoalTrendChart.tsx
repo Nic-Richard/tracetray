@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { percent, rateRange, type GoalTrend } from "@tracetray/shared";
+import DataTable from "./DataTable";
 
 const HEIGHT = 190, TOP = 22, AXIS = 22, LEFT = 38;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -83,6 +84,7 @@ export default function GoalTrendChart({ trend, changes = [] }: { trend: GoalTre
             </div>
           )}
         </div>
+        <DataTable caption="Goal rate by week" head={["Week from", "Visits", "Reached", "Rate"]} rows={weeks.map(w => [w.week, w.visits, w.reached, rate(w.rate)])} />
         <p className="muted" aria-live="polite" style={{ marginTop: 12 }}>{picked ? `Week of ${weekLabel(picked.week)}: ${rate(picked.rate)} (${picked.reached.toLocaleString()} of ${picked.visits.toLocaleString()} visits).` : "Select a week to see its goal rate and visits."}</p>
       </div>
     </section>

@@ -321,12 +321,12 @@ function getClient() {
     return defaultClient;
 }
 
-async function askAnalytics({ siteKey, siteName, siteHost, question, history, view = null, client = getClient(), model = ASK_MODEL }) {
+async function askAnalytics({ siteKey, siteName, siteHost, page = null, question, history, view = null, client = getClient(), model = ASK_MODEL }) {
     if (!client) throw Object.assign(new Error("ANTHROPIC_API_KEY not set"), { code: "AI_UNAVAILABLE" });
 
     const messages = [
         ...cleanHistory(history),
-        { role: "user", content: `Website: ${siteName || "unnamed"}\nToday: ${new Date().toISOString().slice(0, 10)} (UTC)\n\n${question}` }
+        { role: "user", content: `Website: ${siteName || "unnamed"}\nToday: ${new Date().toISOString().slice(0, 10)} (UTC)\n${page ? `The owner is looking at the page ${maskForModel(page)}; "this page" means it, so pass it as the page.\n` : ""}\n${question}` }
     ];
     const toolsUsed = [];
     const evidence = [];

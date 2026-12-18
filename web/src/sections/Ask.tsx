@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ASK_STARTERS as STARTERS, ASK_LOOKUPS as LOOKUPS, answerBlocks, answerSpans, askHistory, type AskEntry as Entry, type AskEvidence } from "@tracetray/shared";
+import { ASK_STARTERS as STARTERS, ASK_LOOKUPS as LOOKUPS, answerBlocks, answerSpans, askHistory, pageLabel, type AskEntry as Entry, type AskEvidence } from "@tracetray/shared";
+import DataTable from "../components/DataTable";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 
@@ -44,6 +45,8 @@ function Evidence({ evidence, to }: { evidence: AskEvidence; to: object | null }
           })}
         </svg>
       )}
+      <DataTable caption={chart.title} head={chart.kind === "days" ? ["Day", "Desktop", "Phones"] : chart.kind === "weeks" ? ["Week from", "Visits"] : [chart.title, chart.unit === "%" ? "Percent" : "Count"]}
+        rows={chart.kind === "days" ? chart.rows.map(r => [r.label, r.desktop, r.mobile]) : chart.rows.map(r => [r.label, r.value])} />
     </figure>
   );
 }
@@ -83,6 +86,9 @@ export default function Ask() {
   };
   const endRef = useRef<HTMLDivElement>(null);
 
+  const aboutPage = params.get("page");
+  const dropPage = () => setParams(prev => { const next = new URLSearchParams(prev); next.delete("page"); next.delete("group"); return next; }, { replace: true });
+
   const shownSite = useRef(siteKey);
   useEffect(() => {
     if (shownSite.current === siteKey) return;
@@ -99,7 +105,7 @@ export default function Ask() {
     setInput("");
     setEntries(current => [...current, { question }]);
     try {
-      const result = await api.ask(siteKey, question, history);
+      const result = await api.ask(siteKey, question, history, aboutPage);
       setEntries(current => current.map((e, i) => (i === current.length - 1 ? { ...e, answer: result.answer, lookups: result.lookups, evidence: result.evidence } : e)));
     } catch (err) {
       const message = err instanceof Error ? err.message : "couldn't answer that just now";
@@ -157,6 +163,7 @@ export default function Ask() {
         ))}
         <div ref={endRef} />
       </div>
+      {aboutPage && <p className="ask-page"><span className="chip">About {pageLabel(aboutPage)}<button type="button" aria-label="Ask about the whole site instead" onClick={dropPage}>×</button></span></p>}
       <form className="ask-form" onSubmit={submit}>
         <textarea ref={inputRef} rows={1} maxLength={500} value={input} placeholder="Ask a question about this website" aria-label="Your question"
           onChange={event => setInput(event.target.value)}
