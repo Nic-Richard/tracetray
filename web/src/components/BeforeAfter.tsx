@@ -60,8 +60,8 @@ function Comparison({ page, change }: { page: string; change: PageChange }) {
         </tbody>
       </table>
       {data.goal?.verdict === "unclear" && <p className="muted">A direction is reported after 14 complete days, with at least 30 visits on each side and 30 goal completions across both ({data.goal.reached} so far). Otherwise the result stays inconclusive.</p>}
-      <p className="muted">Only the goal gets a verdict. The other rows show what changed without testing whether it's more than chance, and less scrolling or clicking can be good or bad.</p>
-      {!judged && <p className="muted">Fewer than {MIN_VISITS} visits on one side, so these differences could easily be chance. They get more reliable as visits come in.</p>}
+      <p className="muted">Only the goal gets a verdict. The other rows show what changed, untested, and less scrolling or clicking can be good or bad.</p>
+      {!judged && <p className="muted">Fewer than {MIN_VISITS} visits on one side, so these differences could easily be chance.</p>}
       {judged && mixShift && <p className="muted">The share of visits on phones moved from {percent(before.phoneShare!)} to {percent(after.phoneShare!)}. Phone visitors tap and scroll differently, so that alone can move these numbers.</p>}
       {!change.finding && <div className="compare-groups">
         <b>Visitor groups</b>

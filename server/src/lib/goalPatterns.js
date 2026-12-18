@@ -26,7 +26,6 @@ const EARLY_CHANCE = 0.25;
 const EARLY_MIN_DIFFERENCE = 0.1;
 const MAX_EARLY = 3;
 const SHUFFLES = 300;
-const MAX_NEEDED = 5000;
 // Parts nearly every visit reaches tell the owner nothing.
 const MAX_REACH = 0.9;
 
@@ -159,16 +158,6 @@ function seededRandom(seed) {
     };
 }
 
-// The z a fact needs to be confirmed when `tried` facts are checked.
-function confirmingZ(tried) {
-    let low = 0, high = 12;
-    for (let i = 0; i < 40; i++) {
-        const mid = (low + high) / 2;
-        if (twoSided(mid) > FALSE_DISCOVERY / tried) low = mid; else high = mid;
-    }
-    return high;
-}
-
 function earlySigns(visits, confirmed) {
     const rows = factRows(visits, MIN_EARLY_SIDE);
     if (!rows.length) return [];
@@ -192,15 +181,11 @@ function earlySigns(visits, confirmed) {
         });
         maxZ.push(best);
     }
-    const need = confirmingZ(rows.length);
     return rows.filter(row => !confirmed.has(row.fact) && Math.abs(row.diff) >= EARLY_MIN_DIFFERENCE)
         .map(row => ({ row, chance: (1 + maxZ.filter(z => z >= row.z).length) / (1 + SHUFFLES) }))
         .filter(item => item.chance <= EARLY_CHANCE)
         .sort((a, b) => a.chance - b.chance || Math.abs(b.row.diff) - Math.abs(a.row.diff)).slice(0, MAX_EARLY)
-        .map(({ row, chance }) => {
-            const visitsNeeded = Math.ceil((total * (need / row.z) ** 2) / 50) * 50;
-            return { fact: row.fact, ...sides(row), chance_in: Math.round(1 / chance), needs: visitsNeeded <= MAX_NEEDED ? visitsNeeded : null };
-        });
+        .map(({ row }) => ({ fact: row.fact, ...sides(row) }));
 }
 
 const sides = row => ({ with: { visits: row.n, reached: row.hits }, without: { visits: row.total - row.n, reached: row.reachedTotal - row.hits } });

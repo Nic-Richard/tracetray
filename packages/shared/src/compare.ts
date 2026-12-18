@@ -10,11 +10,12 @@ export function comparisonGoalSummary(goal: NonNullable<ChangeComparison["goal"]
   if (goal.before === null || goal.after === null) return `${goal.name}: not enough visits to compare goal rates.`;
   const direction = goal.after > goal.before ? "rose" : goal.after < goal.before ? "fell" : "was unchanged";
   const uncertainty = goal.provisional ? "Provisional: still collecting the planned 14 complete days. No conclusion yet."
-    : goal.verdict === "unclear" ? "Too few visits or goal completions to distinguish a change from sampling variation."
-    : goal.verdict === "same" ? "The data don't establish a clear difference; that doesn't prove the rates are equal."
-    : "The difference exceeds the comparison's sampling threshold, but other changes in traffic or timing could explain it.";
-  const interval = goal.difference_ci ? ` Estimated difference: ${((goal.after - goal.before) * 100).toFixed(1)} percentage points; approximate 95% interval ${(goal.difference_ci[0] * 100).toFixed(1)} to ${(goal.difference_ci[1] * 100).toFixed(1)} points. This assumes independent visits and doesn't account for repeated visitors or other traffic changes.` : "";
-  return `${goal.name} ${direction}, from ${comparisonRate(goal.before)} to ${comparisonRate(goal.after)} of visits. ${uncertainty}${interval} This comparison doesn't establish that the page change caused the result.`;
+    : goal.verdict === "unclear" ? "Too few visits or goal completions to tell a change from chance."
+    : goal.verdict === "same" ? "No clear difference."
+    : "";
+  const claimed = goal.verdict === "better" || goal.verdict === "worse" ? " This doesn't show the change caused it; repeated visitors and other traffic changes can move it too." : "";
+  const interval = goal.difference_ci ? ` Difference ${((goal.after - goal.before) * 100).toFixed(1)} points (95% range ${(goal.difference_ci[0] * 100).toFixed(1)} to ${(goal.difference_ci[1] * 100).toFixed(1)}).` : "";
+  return `${goal.name} ${direction}, from ${comparisonRate(goal.before)} to ${comparisonRate(goal.after)} of visits. ${uncertainty}${interval}${claimed}`;
 }
 
 export function comparisonPeriods(day: string, days: number, device?: Device | null): string {

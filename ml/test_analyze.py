@@ -262,5 +262,33 @@ class DayLevelShiftTest(unittest.TestCase):
         self.assertEqual(drift[0]["feature"], "dwell_before_click")
 
 
+class EarlyShiftTest(unittest.TestCase):
+    def run_pages(self, step, per_day, runs=30):
+        confirmed = early = 0
+        for seed in range(runs):
+            rng = np.random.default_rng(seed)
+            swing = {d: float(np.clip((0.3 + step if d < 21 else 0.3) + rng.normal(0, 0.09), 0.05, 0.9)) for d in range(84)}
+            now, start, labels, values = daily_visits(rng, per_day=per_day, share=lambda d: swing[d])
+            groups = group_shifts.shifts(start, labels, values, ["click_rate"], now)["groups"].values()
+            confirmed += any(g["event"] for g in groups)
+            early += any(g["early"] and not g["event"] for g in groups)
+        return confirmed, early
+
+    def test_pages_with_nothing_changing_rarely_show_an_early_sign(self):
+        _, early = self.run_pages(0.0, 35)
+        self.assertLessEqual(early, 4)
+
+    def test_a_change_too_thin_to_confirm_is_caught_as_an_early_sign(self):
+        confirmed, early = self.run_pages(0.10, 10)
+        self.assertGreaterEqual(early, 4)
+        self.assertLess(confirmed, 20)
+
+    def test_a_confirmed_change_is_not_also_an_early_sign(self):
+        rng = np.random.default_rng(3)
+        now, start, labels, values = daily_visits(rng, per_day=60, share=lambda d: 0.5 if d < 21 else 0.3)
+        for g in group_shifts.shifts(start, labels, values, ["click_rate"], now)["groups"].values():
+            self.assertFalse(g["event"] and g["early"])
+
+
 if __name__ == "__main__":
     unittest.main()

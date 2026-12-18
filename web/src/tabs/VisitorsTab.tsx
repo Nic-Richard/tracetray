@@ -83,7 +83,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
                   {typeof source?.silhouette_score === "number" ? ` Silhouette ${source.silhouette_score.toFixed(2)}.` : ""}
                   {typeof source?.stability === "number" ? ` Stability ${source.stability.toFixed(2)} across resamples.` : ""}
                   {typeof source?.algorithm_agreement === "number" ? ` A second clustering method agrees ${source.algorithm_agreement.toFixed(2)}.` : ""}
-                  {" "}The map keeps {Math.round(loaded.data.field.explained * 100)}% of the differences between visits, so read closeness as approximate.
+                  {" "}The map keeps {Math.round(loaded.data.field.explained * 100)}% of the differences between visits.
                 </p>
               </details>
             </div>
@@ -190,13 +190,13 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
                 <details className="driver-more"><summary>Read these as sentences</summary>
                   <ul className="driver-list">{drivers.lines.map(line => <li key={line}>{line}</li>)}</ul>
                 </details>
-                <p className="muted">These go together with reaching the goal. They don't show that one causes the other.</p>
+                <p className="muted">None of this shows that one thing causes the other.</p>
               </>
             )}
             {early.length > 0 && (
               <>
                 <h3>Early signs</h3>
-                <p className="muted">{drivers ? "Not enough evidence to be sure of these, so they're leads to watch, not findings." : "Not enough evidence to confirm anything yet. These are leads to watch, not findings."}</p>
+                <p className="muted">Not enough evidence to be sure of {early.length === 1 ? "this" : "these"}. Treat {early.length === 1 ? "it" : "them"} as {early.length === 1 ? "a lead" : "leads"}.</p>
                 <ul className="driver-list">{early.map(line => <li key={line}>{line}</li>)}</ul>
               </>
             )}
@@ -222,7 +222,7 @@ function FieldPanel({ loaded, grouped, focus, noun, groups }: { loaded: ReturnTy
       <div className="panel-head"><h2>{data.field.visits.toLocaleString()} visits, one dot each</h2></div>
       <div className="panel-body">
         <VisitorField field={data.field} goal={data.goal} sections={data.sections} changes={data.changes} groups={groups} grouped={grouped} focus={focus} noun={noun} />
-        <p className="muted field-note">The map keeps {Math.round(data.field.explained * 100)}% of the differences between visits, so read closeness as approximate.</p>
+        <p className="muted field-note">Distances on the map are approximate.</p>
       </div>
     </section>
   );

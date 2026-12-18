@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { groupColorSlots, measureName, percent, shiftSentences, type Device, type DeviceShifts, type GroupShifts } from "@tracetray/shared";
+import { groupColorSlots, measureName, earlyShiftSentences, percent, shiftSentences, type Device, type DeviceShifts, type GroupShifts } from "@tracetray/shared";
 import GroupMap from "./GroupMap";
 
 const W = 640, H = 200;
@@ -120,6 +120,7 @@ export default function GroupShiftsView({ shifts, device: asked }: { shifts: Gro
   const current = shifts[device]!;
   const hues = groupColorSlots(current.groups.map(g => g.key || undefined)).map(slot => HUES[slot]);
   const lines = shiftSentences(current, device, { goal: shifts.goal, changes: shifts.changes });
+  const early = earlyShiftSentences(current, device);
   return (
     <section className="panel shifts">
       <div className="panel-head"><h2>How the groups changed</h2>
@@ -130,6 +131,13 @@ export default function GroupShiftsView({ shifts, device: asked }: { shifts: Gro
         {lines.length
           ? <ul className="shift-lines">{lines.map(line => <li key={line}>{line}</li>)}</ul>
           : <p className="muted">No real changes: shares and behaviour stayed within normal variation.</p>}
+        {early.length > 0 && (
+          <>
+            <h3>Early signs</h3>
+            <p className="muted">Not enough evidence to be sure of {early.length === 1 ? "this" : "these"}. Treat {early.length === 1 ? "it" : "them"} as {early.length === 1 ? "a lead" : "leads"}.</p>
+            <ul className="shift-lines">{early.map(line => <li key={line}>{line}</li>)}</ul>
+          </>
+        )}
         <details className="shift-details"><summary>Details</summary>
           {current.impact && shifts.goal && <Impact current={current} goal={shifts.goal} />}
           <Method current={current} arrows={arrows} setArrows={setArrows} />

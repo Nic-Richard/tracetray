@@ -488,7 +488,7 @@ function describeDevice(result, archetypes, deviceLabel, goal = null, pagePath =
 function alikeNote(result, label, goal, goalAverage) {
     const depth = weightedMean(result, "scroll_depth_reached");
     const actions = weightedMean(result, label === "mobile" ? "tap_rate" : "click_rate");
-    const parts = [`No reliable groups found among these ${label} visits. The measures below describe them together; this doesn't establish that they all behave alike.`];
+    const parts = [`No reliable groups found among these ${label} visits. The measures below describe them together.`];
     if (depth != null && actions != null) parts.push(`On average they get ${pct(depth)} of the way down the page and ${label === "mobile" ? "tap" : "click"} about ${(actions * 60).toFixed(1)} times a minute.`);
     if (goal && goalAverage != null) parts.push(`${pct(goalAverage)} of ${label} visits that interacted reach ${goal.name}.`);
     return parts.join(" ");
@@ -498,8 +498,8 @@ function dataNote(result) {
     const n = result?.session_count || 0;
     const visits = `${n.toLocaleString("en-US")} desktop visit${n === 1 ? "" : "s"} with recorded interaction`;
     if (result?.structure === "none") return `Based on ${visits}. Every split was checked against groupless data and on samples of the visits, and none held up.`;
-    if (n < MIN_ADVICE_VISITS) return `Based on only ${visits}, too few to suggest changes. Treat these groups as early signs that may change as more visitors arrive.`;
-    if (result?.structure === "some") return `Based on ${visits}. The groups overlap, so read the differences between them as tendencies rather than sharp lines.`;
+    if (n < MIN_ADVICE_VISITS) return `Based on only ${visits}, too few to suggest changes. Treat these groups as early signs.`;
+    if (result?.structure === "some") return `Based on ${visits}. The groups overlap, so read them as tendencies.`;
     if (result?.structure === "clear") return `Based on ${visits}. The groups are well separated and held up when re-checked on samples of the data.`;
     return `Based on ${visits}. Group reliability wasn't recorded in this analysis.`;
 }

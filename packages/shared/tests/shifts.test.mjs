@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mapDirections, shiftSentences } from "../src/shifts.ts";
+import { earlyShiftSentences, mapDirections, shiftSentences } from "../src/shifts.ts";
 
 const bins = [0, 1, 2, 3].map(i => ({ from: Date.UTC(2026, 7, 17 + 7 * i), to: Date.UTC(2026, 7, 24 + 7 * i), visits: 200 }));
 const group = (headline, extra) => ({ id: 0, key: null, headline, shares: [], low: [], high: [], event: null, from: 0.2, to: 0.2, drift: [], ...extra });
@@ -52,4 +52,14 @@ test("the goal's change is explained by who's visiting or how they behave, only 
   assert.deepEqual(shiftSentences({ structure: "some", bin_weeks: 1, bins, groups: [grew] }, "desktop"), [
     "Header scanners: 29% → 39% of desktop visits since Oct 8, mostly down to more visits from Instagram."
   ]);
+});
+
+test("an early shift says what was seen, and a confirmed one isn't repeated as one", () => {
+  const group = (extra) => ({ id: 0, key: null, headline: "Quick clickers", shares: [0.3], low: [0.2], high: [0.4], event: null, from: 0.3, to: 0.3, drift: [], ...extra });
+  const early = { since: Date.parse("2026-11-02T00:00:00Z"), from: 0.3, to: 0.4 };
+  const shifts = { structure: "clear", bin_weeks: 1, bins: [{ from: Date.parse("2026-11-02T00:00:00Z"), to: 0, visits: 100 }], groups: [group({ early }), group({ id: 1, headline: "Slow pausers", event: "grew", early })] };
+  const lines = earlyShiftSentences(shifts, "desktop");
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^Quick clickers: 30% → 40% of desktop visits since .*\.$/);
+  assert.deepEqual(earlyShiftSentences(null, "desktop"), []);
 });

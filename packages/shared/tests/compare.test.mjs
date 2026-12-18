@@ -11,9 +11,9 @@ test("change dates reject impossible dates and future days without changing the 
 test("before and after describes observed direction and uncertainty without attributing cause", () => {
   const goal = { name: "Checkout", before: 0.1, after: 0.2, verdict: "better" };
   assert.match(comparisonGoalSummary(goal), /rose, from 10% to 20%/);
-  assert.match(comparisonGoalSummary(goal), /doesn't establish that the page change caused/);
+  assert.match(comparisonGoalSummary(goal), /doesn't show the change caused it/);
   assert.match(comparisonGoalSummary({ ...goal, before: 0.3, verdict: "worse" }), /fell/);
-  assert.match(comparisonGoalSummary({ ...goal, verdict: "same" }), /don't establish a clear difference/);
+  assert.match(comparisonGoalSummary({ ...goal, verdict: "same" }), /No clear difference/);
   assert.match(comparisonGoalSummary({ ...goal, verdict: "unclear" }), /Too few visits or goal completions/);
   assert.doesNotMatch(comparisonGoalSummary(goal), /A win|more than chance/);
   assert.equal(comparisonPeriods("2026-10-01", 3), "Before: 2026-09-28 to 2026-09-30; after: 2026-10-02 to 2026-10-04 (UTC). Both devices; completed visits only, unfinished visits excluded. The change day (2026-10-01) is excluded.");
@@ -26,9 +26,9 @@ test("follow-up scope, uncertainty and unavailable goals stay explicit", () => {
   assert.match(comparisonPeriods("2026-10-01", 2, "desktop"), /Desktop only/);
   const summary = comparisonGoalSummary({ name: "Buy", before: 0.1, after: 0.2, verdict: "unclear", provisional: true, difference_ci: [-0.02, 0.22] });
   assert.match(summary, /Provisional/);
-  assert.match(summary, /95% interval -2.0 to 22.0/);
-  assert.match(summary, /assumes independent visits/);
-  assert.doesNotMatch(summary, /exceeds.+threshold/);
+  assert.match(summary, /95% range -2.0 to 22.0/);
+  assert.doesNotMatch(summary, /caused/);
+  assert.match(comparisonGoalSummary({ name: "Buy", before: 0.1, after: 0.2, verdict: "better", difference_ci: [0.01, 0.2] }), /repeated visitors and other traffic changes/);
   assert.match(comparisonStatus({ goal_status: "changed" }), /new baseline/);
   assert.match(comparisonStatus({ goal_status: "backfilling" }), /paused/);
   assert.match(comparisonStatus({ goal_status: "none" }), /No goal was recorded/);

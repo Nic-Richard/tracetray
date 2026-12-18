@@ -17,6 +17,8 @@ export interface GroupShift {
   since?: number;
   /** When the share changed more than once, its level in each stretch, oldest first. */
   steps?: { since: number; share: number }[];
+  /** A change too thin to confirm: when it started and its share before and after. */
+  early?: { since: number; from: number; to: number } | null;
   /** Measured across the group's change (from `since`) when it has one, otherwise early against recent visits. */
   drift: { feature: string; before: number; after: number; change: number; since?: number }[];
   /** For a group that changed: how much came from where visitors come from changing (traffic) and how much from
@@ -200,6 +202,12 @@ export function shiftSentences(shifts: DeviceShifts | null, device: Device, cont
     if (what) out.push(`${g.headline} now ${what} ${amount(d.change)} they did ${d.since ? `before ${day(d.since)}` : `around ${firstWeek}`}.`);
   }
   return out;
+}
+
+/** One line per early sign: a lead to watch, never a finding. */
+export function earlyShiftSentences(shifts: DeviceShifts | null, device: Device): string[] {
+  if (!shifts) return [];
+  return shifts.groups.filter(g => g.early && !g.event).map(g => `${g.headline}: ${pct(g.early!.from)} → ${pct(g.early!.to)} of ${device} visits since ${day(g.early!.since)}.`);
 }
 
 const NOUNS: Record<string, string> = {

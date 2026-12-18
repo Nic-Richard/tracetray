@@ -43,6 +43,10 @@ SHARE_DAY_VISITS = 5
 DRIFT_DAY_VISITS = 3
 DAY_ROUNDS = 2000
 DAY_P = 0.05
+# Early signs: a change that falls short of confirmed but would turn up somewhere among the groups on no more than this
+# share of pages where nothing is changing.
+EARLY_CHANCE = 0.25
+EARLY_MIN_CHANGE = 0.05
 
 
 def wilson(k, n, z=1.96):
@@ -131,7 +135,7 @@ def day_permutation_p(before, after, rounds=DAY_ROUNDS):
     return (extreme + 1) / (rounds + 1)
 
 
-def days_hold(day_age, before_mask, after_mask, value_of, min_visits, rising, tries=1):
+def days_hold(day_age, before_mask, after_mask, value_of, min_visits, rising, tries=1, alpha=None):
     """Whether a change shows with each day counted once. `value_of(on_day)` gives that day's figure, or None when it
     has fewer than min_visits visits to go on."""
     sides = ([], [])
@@ -144,16 +148,16 @@ def days_hold(day_age, before_mask, after_mask, value_of, min_visits, rising, tr
     if len(sides[0]) < DAY_MIN_DAYS or len(sides[1]) < DAY_MIN_DAYS:
         return False
     diff = np.mean(sides[1]) - np.mean(sides[0])
-    return diff * (1 if rising else -1) > 0 and day_permutation_p(*sides) * tries <= DAY_P
+    return diff * (1 if rising else -1) > 0 and day_permutation_p(*sides) * tries <= (DAY_P if alpha is None else alpha)
 
 
-def share_holds_by_day(day_age, index, split, labels, cid, rising, tries):
+def share_holds_by_day(day_age, index, split, labels, cid, rising, tries, alpha=None):
     after = index >= split
     mine = labels == cid
     def share(on_day):
         n = int(on_day.sum())
         return float((on_day & mine).sum()) / n if n >= SHARE_DAY_VISITS else None
-    return days_hold(day_age, ~after, after, share, SHARE_DAY_VISITS, rising, tries)
+    return days_hold(day_age, ~after, after, share, SHARE_DAY_VISITS, rising, tries, alpha)
 
 
 def feature_holds_by_day(day_age, early, recent, values, j, rising):
@@ -339,7 +343,7 @@ def shifts(start_ms, labels, values, features, now_ms, X=None, reached=None, sou
     if index is None:
         return None
     day_age = ((now_ms - start_ms) // DAY_MS).astype(int)
-    groups, trend_p, counts_of = {}, [], {}
+    groups, trend_p, counts_of, candidates = {}, [], {}, {}
     ids = sorted(set(int(l) for l in labels))
     core = core_visits(X, labels) if X is not None and len(ids) > 1 else None
     for cid in ids:
@@ -375,6 +379,7 @@ def shifts(start_ms, labels, values, features, now_ms, X=None, reached=None, sou
             g["to"] = round(float(np.mean(shares[-third:])), 4)
         if event in ("grew", "shrank"):
             splits[cid] = g["split"]
+        candidates[cid] = (g["split"], g["before"], g["after"], g["p"])
         for key in ("split", "before", "after"):
             del g[key]
         if event == "appeared":
@@ -396,6 +401,18 @@ def shifts(start_ms, labels, values, features, now_ms, X=None, reached=None, sou
                 edges = [0, *cuts, len(bins)]
                 g["steps"] = [{"since": bins[a]["from"], "share": round(sum(counts_of[cid][a:b]) / max(1, sum(bin_["visits"] for bin_ in bins[a:b])), 4)}
                               for a, b in zip(edges, edges[1:])]
+
+    for cid in ids:
+        g = groups[cid]
+        g["early"] = None
+        split, before, after, p = candidates[cid]
+        if g["event"] is not None or split is None or abs(after - before) < EARLY_MIN_CHANGE:
+            continue
+        chance = min(1.0, p * len(ids))
+        tries = max(1, len(bins) - 3)
+        if chance > EARLY_CHANCE or not share_holds_by_day(day_age, index, split, labels, cid, after > before, tries, EARLY_CHANCE):
+            continue
+        g["early"] = {"since": bins[split]["from"], "from": round(before, 4), "to": round(after, 4)}
 
     early_cut = index < len(bins) // 2
     recent_cut = index >= len(bins) - third

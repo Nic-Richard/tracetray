@@ -54,15 +54,13 @@ test("a fact that really raises the chance of the goal is found in 90% of runs o
     assert.ok(found / runs >= 0.9, `found in ${found} of ${runs} runs`);
 });
 
-test("early signs show on 30% of pages with nothing going on or fewer, say how often chance does that, and never repeat a confirmed fact", () => {
+test("early signs show on 30% of pages with nothing going on or fewer, and never repeat a confirmed fact", () => {
     let shown = 0;
     for (let seed = 1; seed <= runs; seed++) {
         const found = patternsFor(sessions(seed + 3000, 150), goal, layout, "https://shop.example");
         if (found.early.length) shown++;
         for (const sign of found.early) {
-            assert.ok(sign.chance_in >= 4);
             assert.ok(!found.patterns.some(p => p.fact === sign.fact));
-            assert.ok(sign.needs === null || sign.needs > 0);
         }
     }
     assert.ok(shown / runs <= 0.3, `${shown} of ${runs} pages showed an early sign`);
