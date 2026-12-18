@@ -6,7 +6,7 @@ import { useSite } from "../state/site";
 import { useSelection } from "../state/selection";
 import { useLoad } from "../lib/useLoad";
 import { heatColor } from "../lib/heat";
-import { readSession, writeSession } from "../lib/storage";
+import GroupingNudge from "../components/GroupingNudge";
 import GroupPages from "../components/GroupPages";
 import WhoVisits from "../components/WhoVisits";
 import PagePulse from "../components/PagePulse";
@@ -39,36 +39,6 @@ function readiness(stats: Stats): string {
   const counted = `${total.toLocaleString()} visit${total === 1 ? "" : "s"} so far, and ${active === total ? "all" : active.toLocaleString()} of them involved moving the cursor, clicking, tapping or scrolling`;
   if (active >= MIN_SESSIONS) return `This page has ${counted}. That's enough to sort visitors into groups.`;
   return `This page has ${counted}. TraceTray studies those to sort visitors into groups, and needs at least ${MIN_SESSIONS}.`;
-}
-
-function matchesPattern(path: string, pattern: string): boolean {
-  const parts = path.split("/").filter(Boolean);
-  const rule = pattern.split("/").filter(Boolean);
-  return parts.length === rule.length && rule.every((segment, i) => segment.startsWith(":") || segment === parts[i]);
-}
-
-function GroupingNudge({ page }: { page: string }) {
-  const api = useApi();
-  const { siteKey } = useSite();
-  const { search } = useLocation();
-  const dismissKey = `tracetray.nudge-dismissed.${siteKey}`;
-  const [dismissed, setDismissed] = useState(() => readSession(dismissKey) === "1");
-  const groups = useLoad(() => api.pageGroups(siteKey), [api, siteKey]);
-  const match = isPageGroup(page) ? undefined : groups.data?.suggestions.find(s => matchesPattern(pagePath(page), s.pattern));
-  if (groups.error && !dismissed && !isPageGroup(page)) return <p className="page-status error" role="status" style={{ padding: 0 }}>Grouping suggestions didn't load: {groups.error}</p>;
-  if (!match || dismissed) return null;
-  return (
-    <div className="nudge">
-      <div>
-        <b>This page could be part of a group</b>
-        <p>{match.pages.toLocaleString()} pages follow the pattern <code>{match.pattern}</code>. Grouping them gives one view with enough visits to sort into visitor groups sooner.</p>
-      </div>
-      <Link className="btn" to={{ pathname: "/setup", search }}>Review the suggestion</Link>
-      <button type="button" className="nudge-close" aria-label="Hide this suggestion until your next visit" onClick={() => { writeSession(dismissKey, "1"); setDismissed(true); }}>
-        <Icon name="close" size={14} />
-      </button>
-    </div>
-  );
 }
 
 function Overview({ page, stats, timeseries, timeseriesError, goal, groupSize, onRefresh, refreshing }: {

@@ -831,3 +831,4 @@ a.ask-link { text-decoration: none; }
 .how-sure { margin: 10px 0; }
 .how-sure summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
 .how-sure p { margin-top: 8px; max-width: 78ch; }
+.site-pages-more { padding: 10px 16px; border-top: 1px solid var(--line); }

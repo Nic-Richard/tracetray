@@ -5,11 +5,13 @@ import { useSelection } from "../state/selection";
 import Sparkline from "./Sparkline";
 
 type Sort = "visits" | "phones";
+const FIRST = 10;
 
 export default function SitePages({ pages }: { pages: PageSummary[] }) {
   const { days, from, to, device } = useSelection();
   const { search } = useLocation();
   const [sort, setSort] = useState<Sort>("visits");
+  const [all, setAll] = useState(false);
 
   const rows = useMemo(() => pages.filter(p => !p.locked && p.daily).map(p => {
     const daily = p.daily!;
@@ -28,7 +30,7 @@ export default function SitePages({ pages }: { pages: PageSummary[] }) {
       <table className="site-pages">
         <thead><tr><th>Page</th><th>{days.length / 7 >= 12 ? "12 weeks" : `${Math.round(days.length / 7)} weeks`}</th>{th("visits", "Visits")}<th className="r">Share</th>{th("phones", "On phones")}</tr></thead>
         <tbody>
-          {rows.map(({ page, visits, phoneShare, trend }) => (
+          {(all ? rows : rows.slice(0, FIRST)).map(({ page, visits, phoneShare, trend }) => (
             <tr key={page.page}>
               <td><Link to={open(page.page)}><b>{pageLabel(page.page)}</b></Link><small>{isPageGroup(page.page) && page.pages_in_group ? `${pagePath(page.page)}, ${countOf(page.pages_in_group, "page")}` : pagePath(page.page)}</small></td>
               <td><Sparkline values={trend} /></td>
@@ -39,6 +41,7 @@ export default function SitePages({ pages }: { pages: PageSummary[] }) {
           ))}
         </tbody>
       </table>
+      {rows.length > FIRST && <p className="site-pages-more"><button type="button" className="link-button" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length.toLocaleString()} pages`}</button></p>}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import DeviceSwitch from "../components/DeviceSwitch";
 import SiteFlow from "../components/SiteFlow";
 import WorthALook from "../components/WorthALook";
 import SitePages from "../components/SitePages";
+import GroupingNudge from "../components/GroupingNudge";
 
 const TIMELINE_DAYS = 84;
 
@@ -46,6 +47,7 @@ export default function SiteView() {
         <h1 className="section-title">All pages</h1>
         <DeviceSwitch single={false} />
       </div>
+      <GroupingNudge page={null} />
       <PagePulse page={null} timeseries={timeseries.data} error={timeseries.error} result={null} />
       <div className="split">
         <section className="panel">
