@@ -12,6 +12,7 @@ const { interpretClusters } = require("./interpretClusters");
 const { trackGroups } = require("./groupTracking");
 const { goalPatterns } = require("./goalPatterns");
 const { goalPosition } = require("./goalPosition");
+const { detachVisitData } = require("./visitField");
 const { analysisRunning } = require("./analysisState");
 const { buildView } = require("./planView");
 const logger = require("./logger");
@@ -69,6 +70,7 @@ async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = 
             logger.error("mobile analysis failed:", err);
         }
 
+        const groups = readGroups(assignments);
         clusterResult.site_key = siteKey;
         clusterResult.page     = pageFilter || "all";
         clusterResult.ran_at   = new Date();
@@ -111,7 +113,7 @@ async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = 
 
         if (main && pageFilter) {
             try {
-                const patterns = await goalPatterns(siteKey, pageFilter, main, new URL(pageFilter).origin, readGroups(assignments), Math.min(WINDOW_DAYS, historyDays || WINDOW_DAYS));
+                const patterns = await goalPatterns(siteKey, pageFilter, main, new URL(pageFilter).origin, groups, Math.min(WINDOW_DAYS, historyDays || WINDOW_DAYS));
                 clusterResult.goal_patterns = patterns?.desktop || null;
                 if (clusterResult.mobile) clusterResult.mobile.goal_patterns = patterns?.mobile || null;
             } catch (err) {
@@ -119,7 +121,10 @@ async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = 
             }
         }
 
-        await AnalysisResult.create(clusterResult);
+        detachVisitData(clusterResult, groups);
+        const saved = await AnalysisResult.create(clusterResult);
+        // Only the latest run keeps its per-visit data.
+        await AnalysisResult.updateMany({ site_key: siteKey, page: clusterResult.page, _id: { $ne: saved._id } }, { $unset: { visitor_field: 1, visit_groups: 1 } });
         logger.info(`analysis saved  key=${siteKey}  k=${clusterResult.k}  n=${clusterResult.session_count}  mobile_n=${mobileResult?.session_count ?? 0}`);
         return clusterResult;
     } finally {

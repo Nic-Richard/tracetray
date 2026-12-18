@@ -605,3 +605,22 @@ export interface AccountDeletionStatus {
   requested_at?: string;
   completed_at?: string | null;
 }
+
+// One dot per visit: [x, y, group, reached (-1 without a goal), furthest depth %, source index, week, clicked or tapped (0 or 1)].
+export type FieldDot = [number, number, number, number, number, number, number, number];
+
+export interface VisitorField {
+  ran_at: string | null;
+  goal: string | null;
+  device: Device;
+  field: {
+    dots: FieldDot[];
+    visits: number;
+    sources: string[];
+    weeks: { from: number; n: number };
+    explained: number;
+  } | null;
+  sections: { name: string; from: number }[];
+  changes: { day: string; note: string | null }[];
+  needs_refresh?: boolean;
+}

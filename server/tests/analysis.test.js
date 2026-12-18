@@ -90,11 +90,11 @@ for (const stage of ["connect", "query", "write"]) {
     test(`extraction reports ${stage} failures with a failed exit`, () => extractFailure(stage));
 }
 
-function analysisHandler({ failProcess = false, failSave = false, busy = false, mobileFails = false, closing = false } = {}) {
+function analysisHandler({ failProcess = false, failSave = false, busy = false, mobileFails = false, closing = false, field = null } = {}) {
     const state = { running: { tt_test: busy }, processes: 0, permits: 0, saves: 0, ai: 0, interpreted: 0 };
     let handler;
     const code = fs.readFileSync(path.resolve(__dirname, "../src/routes/analysis.js"), "utf8");
-    const cluster = { session_count: 10, clusters: [] };
+    const cluster = { session_count: 10, clusters: [], ...(field ? { field } : {}) };
     const userId = "user_test";
     // The route hands the run to lib/runAnalysis, which is loaded for real with the same fakes.
     const loadRunAnalysis = () => {
@@ -124,10 +124,12 @@ function analysisHandler({ failProcess = false, failSave = false, busy = false, 
                 Session: { findOne: () => ({ sort: () => ({ lean: async () => null }) }) },
                 AnalysisResult: {
                     findOne: () => ({ sort: () => ({ lean: async () => null }) }),
-                    async create() { state.saves++; if (failSave) throw new Error("save failed"); },
+                    async create(doc) { state.saves++; state.saved = doc; if (failSave) throw new Error("save failed"); return { _id: "latest" }; },
+                    async updateMany(filter, change) { state.cleared = { filter, change }; },
                 },
             };
             if (name === "../lib/siteAccount") return { resolveSiteKey: () => "tt_test" };
+            if (name === "../lib/visitField") return require("../src/lib/visitField");
             if (name === "../lib/attentionProfile") return { computeAttentionProfile: async () => ({}) };
             if (name === "../lib/clickSummary") return { getClickSummary: async () => ({}) };
             if (name === "../lib/aiInterpretation") { state.ai++; return {}; }
@@ -193,6 +195,20 @@ test("desktop results are saved when optional mobile analysis fails", async () =
     assert.equal(state.interpreted, 1);
     assert.equal(state.ai, 0);
     assert.equal(state.running.tt_test, false);
+});
+
+test("the per-visit data is saved apart from the result the dashboard reads, and only the latest run keeps it", async () => {
+    const field = { dots: [[10, 20, 0, 1, 50, 0, 0]], sources: ["direct"], weeks: { from: 0, n: 1 }, visits: 1, explained: 0.5 };
+    const { handler, state } = analysisHandler({ field });
+    const res = response();
+    await handler({ body: { permit_token: "test" } }, res);
+    assert.equal(res.statusCode, 200);
+    const plain = value => JSON.parse(JSON.stringify(value));
+    assert.deepEqual(plain(state.saved.visitor_field.desktop), field);
+    assert.equal(state.saved.field, undefined);
+    assert.equal(res.body.field, undefined);
+    assert.deepEqual(plain(state.cleared.change), { $unset: { visitor_field: 1, visit_groups: 1 } });
+    assert.equal(state.cleared.filter._id.$ne, "latest");
 });
 
 test("a closing account cannot start an analysis or recreate its results", async () => {

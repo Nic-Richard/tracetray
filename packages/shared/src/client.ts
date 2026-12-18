@@ -1,6 +1,6 @@
 import type {
   Account, AccountDeletionStatus, AnalysisPermit, AnalysisRun, AskAnswer, AskTurn, AttentionProfile, BugCategory, ChangeComparison, Config, Device, EmailList, EmailPrefs, ClickSeen, FormSeen, Goal, GoalInput, GoalList, PathFunnel, GoalRates, GoalTrend, GroupMembers, Journey, MemberSort, PageChange, PageGroups, PageSummary, RecentSession, Site, SiteDeleted,
-  SitesResponse, Stats, Timeseries, Trace, UsageResponse, UxTrends, Win, FindingReference, ChangeFinding
+  SitesResponse, Stats, Timeseries, Trace, UsageResponse, UxTrends, VisitorField, Win, FindingReference, ChangeFinding
 } from "./types";
 import type { GroupShifts } from "./shifts";
 
@@ -92,6 +92,7 @@ export function createApi({ baseUrl = "", getToken }: ApiOptions) {
     journey: (siteKey: string) => request<Journey>("GET", "/api/journey", { siteKey }),
     attention: (siteKey: string, page?: string | null) => request<AttentionProfile>("GET", "/api/attention-profile", { siteKey, query: { page } }),
     trace: (siteKey: string, page: string, device: Device) => request<{ trace: Trace | null }>("GET", "/api/trace", { siteKey, query: { page, device } }),
+    visitorField: (siteKey: string, page: string, device: Device) => request<VisitorField>("GET", "/api/visitor-field", { siteKey, query: { page, device } }),
     groupShifts: (siteKey: string, page: string) => request<GroupShifts>("GET", "/api/group-shifts", { siteKey, query: { page } }),
     pageShot: (siteKey: string, page: string, device: "desktop" | "mobile", takenAt: string) => request<{ blob: Blob }>("GET", "/api/page-shot", { siteKey, query: { page, device, v: takenAt }, raw: true }),
 

@@ -10,6 +10,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
+import field
 import group_shifts
 import time
 
@@ -475,6 +476,11 @@ def main(device, site_key):
         "shifts": group_shifts.shifts(df_raw["start_time"].to_numpy(), km_labels, df[used].to_numpy(dtype=float), used, int(time.time() * 1000), X,
             outcome,
             df_raw["source"].fillna("unknown").to_numpy() if "source" in df_raw.columns else None)
+            if "start_time" in df_raw.columns else None,
+        "field": field.build(X, km_labels, df["scroll_depth_reached"].to_numpy(), outcome,
+            df_raw["source"].fillna("unknown").to_numpy() if "source" in df_raw.columns else None,
+            df_raw["start_time"].to_numpy(),
+            (df["clicks"] if "clicks" in df.columns else df["taps"] if "taps" in df.columns else pd.Series(0, index=df.index)).fillna(0).to_numpy() > 0)
             if "start_time" in df_raw.columns else None
     }
     return df_out, km_labels, cluster_means, k_metrics, quality
@@ -534,6 +540,7 @@ if __name__ == "__main__":
             "kruskal_wallis":      kw_df.to_dict(orient="records"),
             "spread":              info["spread"],
             "shifts":              info["shifts"],
+            "field":               info["field"],
             "k_rationale": {
                 "n_sessions":          int(len(df_out)),
                 "min_cluster_size":    info["min_group_size"],

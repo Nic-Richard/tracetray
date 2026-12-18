@@ -47,12 +47,25 @@ async function getVisitQuality(siteKey, page, view = null) {
     return { total, without_interaction: total - interactive, under_3_seconds: short };
 }
 
+// The per-visit data kept with the latest run is large and only the Visitors screen and group traces use it.
+const PER_VISIT = { visitor_field: 1, visit_groups: 1 };
+
+function latestFilter(siteKey, page, view) {
+    const filter = { site_key: siteKey, page: analysisPageFilter(page) };
+    if (view && view.since !== null) filter.ran_at = { $gte: new Date(view.since) };
+    return filter;
+}
+
+async function latestVisitData(siteKey, page, view = null) {
+    if (view?.hidden.length && (!page || page === "all")) return null;
+    const row = await AnalysisResult.findOne(latestFilter(siteKey, page, view), { ran_at: 1, page: 1, scope: 1, goal: 1, ...PER_VISIT }).sort({ ran_at: -1 }).lean();
+    return row?.visitor_field ? row : null;
+}
+
 async function latestAnalysis(siteKey, page, view = null) {
     // A site-wide analysis mixes in the pages past the plan's limit.
     if (view?.hidden.length && (!page || page === "all")) return null;
-    const filter = { site_key: siteKey, page: analysisPageFilter(page) };
-    if (view && view.since !== null) filter.ran_at = { $gte: new Date(view.since) };
-    const result = scrubSavedAnalysis(await AnalysisResult.findOne(filter).sort({ ran_at: -1 }).lean());
+    const result = scrubSavedAnalysis(await AnalysisResult.findOne(latestFilter(siteKey, page, view), { visitor_field: 0, visit_groups: 0 }).sort({ ran_at: -1 }).lean());
     if (result?.interpretation?.source === "rules") {
         result.interpretation = interpretClusters({ desktop: result, mobile: result.mobile, pageUrl: result.page, goal: result.goal });
         result.interpretation.first_impression_note = null;
@@ -302,6 +315,7 @@ module.exports = {
     getSessionCounts,
     getVisitQuality,
     latestAnalysis,
+    latestVisitData,
     getTimeseries,
     getUxTrends,
     getPages,

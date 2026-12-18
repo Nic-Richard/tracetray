@@ -5,6 +5,7 @@ import pandas as pd
 from sklearn.metrics import adjusted_rand_score
 
 import analyze
+import field
 import group_shifts
 
 
@@ -178,6 +179,45 @@ class ClusteringTest(unittest.TestCase):
         drift = group_shifts.shifts(start, labels, values, ["dwell_before_click"], now)["groups"]["0"]["drift"]
         self.assertEqual(drift[0]["feature"], "dwell_before_click")
         self.assertLess(drift[0]["change"], -0.3)
+
+
+class FieldTest(unittest.TestCase):
+    def test_one_row_per_visit_on_one_scale_with_the_columns_a_view_needs(self):
+        rng = np.random.default_rng(3)
+        n = 400
+        df, truth = desktop_visits(rng, n, [(1, 0.2, 40, 0.8, 1.2), (1, 0.01, 8, 0.2, 0.3)])
+        X, _, _ = analyze.clustering_matrix(analyze.engineer_desktop_features(df), analyze.DESKTOP_ENGINEERED_FEATURES)
+        start = 1_780_000_000_000 + np.arange(n) * 3_600_000
+        reached = rng.random(n) < 0.2
+        out = field.build(X, truth, df["scroll_depth_reached"].to_numpy(), reached, rng.choice(["google", "direct"], n), start)
+        self.assertEqual(len(out["dots"]), n)
+        self.assertTrue(all(0 <= v <= 1000 for row in out["dots"] for v in row[:2]))
+        self.assertEqual(sorted({row[2] for row in out["dots"]}), [0, 1])
+        self.assertEqual(sum(row[3] for row in out["dots"]), int(reached.sum()))
+        self.assertTrue(all(0 <= row[4] <= 100 for row in out["dots"]))
+        self.assertEqual(sorted(out["sources"]), ["direct", "google"])
+        self.assertTrue(all(len(row) == 8 and row[7] == 0 for row in out["dots"]))
+        flagged = field.build(X, truth, df["scroll_depth_reached"].to_numpy(), reached, ["a"] * n, start, df["clicks"].to_numpy() > 0)
+        self.assertEqual(sum(row[7] for row in flagged["dots"]), int((df["clicks"] > 0).sum()))
+        self.assertEqual(out["weeks"]["n"], int((n - 1) * 3_600_000 // field.WEEK_MS) + 1)
+
+    def test_big_pages_are_sampled_and_a_page_without_a_goal_has_no_outcome(self):
+        rng = np.random.default_rng(4)
+        n = 2500
+        X = rng.normal(size=(n, 4))
+        out = field.build(X, rng.integers(0, 3, n), rng.random(n), None, ["a"] * n, np.arange(n) * 1000 + 1_780_000_000_000)
+        self.assertEqual(len(out["dots"]), field.MAX_DOTS)
+        self.assertEqual(out["visits"], n)
+        self.assertTrue(all(row[3] == -1 for row in out["dots"]))
+
+    def test_rare_sources_share_one_row_and_a_tiny_page_has_none(self):
+        rng = np.random.default_rng(5)
+        n = 200
+        sources = [f"site{i % 12}.example" for i in range(n)]
+        out = field.build(rng.normal(size=(n, 3)), np.zeros(n, dtype=int), rng.random(n), None, sources, np.arange(n) + 1_780_000_000_000)
+        self.assertEqual(len(out["sources"]), field.MAX_SOURCES + 1)
+        self.assertEqual(out["sources"][-1], "Other")
+        self.assertIsNone(field.build(rng.normal(size=(2, 3)), np.zeros(2, dtype=int), [0.1, 0.2], None, ["a", "b"], [1, 2]))
 
 
 if __name__ == "__main__":

@@ -2,8 +2,8 @@ const express = require("express");
 const router = express.Router();
 const { getAuth } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
-const { Account, Session, AnalysisResult, PageDay } = require("../db/models");
-const { getSessionCounts, latestAnalysis, getTimeseries, getUxTrends, getPages, getPagesDaily, getJourney } = require("../lib/siteData");
+const { Account, Session, AnalysisResult, PageDay, PageShot } = require("../db/models");
+const { getSessionCounts, latestAnalysis, latestVisitData, getTimeseries, getUxTrends, getPages, getPagesDaily, getJourney } = require("../lib/siteData");
 const { groupSizes } = require("../lib/pageDays");
 const { resolveSiteKey } = require("../lib/siteAccount");
 const { lockedPages } = require("../lib/limits");
@@ -256,6 +256,33 @@ router.get("/api/trace", requireAuth(), async (req, res) => {
     } catch (err) {
         logger.error("trace error:", err);
         res.status(500).json({ error: "failed to trace this page" });
+    }
+});
+
+router.get("/api/visitor-field", requireAuth(), async (req, res) => {
+    try {
+        const account = await Account.findOne({ clerk_user_id: getAuth(req).userId }).lean();
+        if (!account) return res.status(404).json({ error: "account not found" });
+        const siteKey = resolveSiteKey(req, account);
+        if (!siteKey) return res.status(403).json({ error: "website not available" });
+
+        const page = typeof req.query.page === "string" && req.query.page ? req.query.page : "all";
+        const device = req.query.device === "mobile" ? "mobile" : "desktop";
+        const view = await viewFor(account, siteKey);
+        const latest = await latestVisitData(siteKey, page, view);
+        const none = { ran_at: null, goal: null, device, field: null, sections: [], changes: [] };
+        // The dots cover every day the analysis read, which can be more than the plan shows after a downgrade.
+        if (latest && view.historyDays && (latest.scope?.window_days ?? 90) > view.historyDays) return res.json({ ...none, needs_refresh: true });
+        const field = latest?.visitor_field?.[device];
+        if (!field) return res.json(none);
+        const shot = page !== "all" ? await PageShot.findOne({ site_key: siteKey, page, device, error: null, layout: { $exists: true } }, { layout: 1, page_height: 1 }).lean() : null;
+        const sections = shot?.page_height > 0 ? (shot.layout?.sections || []).map(s => ({ name: s.name, from: Math.round(s.top / shot.page_height * 1000) / 1000 })) : [];
+        const site = account.sites?.find(s => s.key === siteKey);
+        const changes = (site?.page_changes || []).filter(c => c.page === page && (!view.sinceDay || c.day >= view.sinceDay)).map(c => ({ day: c.day, note: c.note || null }));
+        res.json({ ran_at: latest.ran_at, goal: latest.goal?.name || null, device, field, sections, changes });
+    } catch (err) {
+        logger.error("visitor field error:", err);
+        res.status(500).json({ error: "failed to fetch the visitor field" });
     }
 });
 

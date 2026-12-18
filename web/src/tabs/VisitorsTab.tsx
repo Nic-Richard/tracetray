@@ -1,9 +1,14 @@
 import type React from "react";
-import { countOf, goalDrivers, pagePath, percent, visitorIntro, type AnalysisResult } from "@tracetray/shared";
+import { countOf, goalDrivers, pagePath, percent, visitorIntro, type AnalysisResult, type VisitorField as VisitorFieldData } from "@tracetray/shared";
 import { alikeNote, deviceAnalysis, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import TraitBars from "../components/TraitBars";
+import VisitorField from "../components/VisitorField";
+import { useApi } from "../api";
+import { useSite } from "../state/site";
+import { useLoad } from "../lib/useLoad";
 import { useAskAbout } from "../lib/askLink";
+import { useState } from "react";
 import { useDevice } from "../lib/useDevice";
 import { useSelection } from "../state/selection";
 
@@ -12,6 +17,10 @@ const rate = (value: number) => percent(value, value > 0 && value < 0.01 ? 1 : 0
 
 export default function VisitorsTab({ result, page }: { result: AnalysisResult; page: string }) {
   const device = useDevice();
+  const api = useApi();
+  const { siteKey } = useSite();
+  const [focus, setFocus] = useState<number | null>(null);
+  const loaded = useLoad(() => api.visitorField(siteKey, page, device), [api, siteKey, page, device, result.ran_at]);
   const { group, setGroup } = useSelection();
   const askAbout = useAskAbout();
   const types = visitorTypes(result, device);
@@ -26,6 +35,10 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
     <div className="content">
       <div className="tab-intro">
         <p>{visitorIntro(result, device, types.length)}</p>
+      </div>
+      <div className="visitor-split">
+        <FieldPanel loaded={loaded} grouped={types.length > 0 && !alike} focus={focus} noun={`${device} visits`}
+          groups={types.map((type, i) => ({ id: type.id, name: type.headline, color: colors[i] }))} />
       </div>
       {types.length === 0 ? (
         <section className="panel"><p className="empty">{source?.failure?.message || `Not enough ${device} visits yet to sort them into groups.`}</p></section>
@@ -48,7 +61,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
               </div>
             </section>
           ) : types.map((type, i) => (
-            <section className={`panel type-card${group === type.id ? " chosen" : picked ? " other" : ""}`} key={type.id} style={{ "--type": colors[i], "--fill": colors[i] } as React.CSSProperties}>
+            <section className={`panel type-card${group === type.id ? " chosen" : picked ? " other" : ""}`} key={type.id} onPointerEnter={() => setFocus(type.id)} onPointerLeave={() => setFocus(null)} onFocus={() => setFocus(type.id)} onBlur={() => setFocus(null)} style={{ "--type": colors[i], "--fill": colors[i] } as React.CSSProperties}>
               <div className="panel-head">
                 <h2><button type="button" className="type-name" aria-pressed={group === type.id} onClick={() => setGroup(group === type.id ? null : type.id)}>{type.headline}</button></h2>
                 <div className="end"><span className="share num">{Math.round(type.share * 100)}%</span></div>
@@ -110,5 +123,26 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
         </section>
       )}
     </div>
+  );
+}
+
+function FieldPanel({ loaded, grouped, focus, noun, groups }: { loaded: ReturnType<typeof useLoad<VisitorFieldData>>; grouped: boolean; focus: number | null; noun: string; groups: { id: number; name: string; color: string }[] }) {
+  const data = loaded.data;
+  if (loaded.error) return <section className="panel"><p className="empty">The map of visits didn't load: {loaded.error}</p></section>;
+  if (!data) return loaded.loading ? <p className="loading">Loading…</p> : null;
+  if (!data.field) {
+    return data.needs_refresh ? (
+      <section className="panel"><div className="panel-head"><h2>Every visit, one dot each</h2></div>
+        <p className="panel-note">This analysis was saved before the visit map existed. Refresh the analysis to see it.</p></section>
+    ) : null;
+  }
+  return (
+    <section className="panel field-panel">
+      <div className="panel-head"><h2>{data.field.visits.toLocaleString()} visits, one dot each</h2></div>
+      <div className="panel-body">
+        <VisitorField field={data.field} goal={data.goal} sections={data.sections} changes={data.changes} groups={groups} grouped={grouped} focus={focus} noun={noun} />
+        <p className="muted field-note">The map keeps {Math.round(data.field.explained * 100)}% of the differences between visits, so read closeness as approximate.</p>
+      </div>
+    </section>
   );
 }
