@@ -26,13 +26,16 @@ export default function AttentionTab({ page, result }: { page: string; result: A
 
   const data = profile.data;
   const trace = pictured ? traced.data?.trace : null;
+  const name = visitorTypes(result, device).find(type => type.id === group)?.headline || "This group";
   const waiting = pictured && !traced.data && !traced.error;
 
   return (
     <div className="content attention-tab">
       {pictured && group !== null && (
         <p className="trace-group" role="status">
-          Showing {visitorTypes(result, device).find(type => type.id === group)?.headline || "one group"} only.{" "}
+          {traced.data && !traced.data.trace
+            ? `${name} doesn't have enough visits to trace yet, so this shows everyone. `
+            : `Showing ${name} only. `}
           <button type="button" className="link-button" onClick={() => setGroup(null)}>Show everyone</button>
         </p>
       )}

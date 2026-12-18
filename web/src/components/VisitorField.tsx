@@ -233,7 +233,7 @@ export default function VisitorField({ field, goal, sections, changes, groups, g
           {changes.map(c => {
             const at = (Date.parse(`${c.day}T00:00:00Z`) - field.weeks.from) / (7 * 86400000);
             if (at < 0 || at > field.weeks.n) return null;
-            return <path key={c.day} d={`M${at * 20},4l5,-6h-10z`} fill="var(--ink)"><title>{`${c.note || "A change you recorded"}, ${c.day}`}</title></path>;
+            return <line key={c.day} x1={at * 20} x2={at * 20} y1={0} y2={46} stroke="var(--ink)" strokeWidth={2} strokeDasharray="3 3" vectorEffect="non-scaling-stroke"><title>{`${c.note || "A change you recorded"}, ${c.day}`}</title></line>;
           })}
         </svg>
       </div>

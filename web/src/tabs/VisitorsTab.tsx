@@ -72,6 +72,18 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
                 </div>
               ))}
             </div>
+            <div className="panel-body">
+              <details>
+                <summary>For analysts</summary>
+                <p className="muted">
+                  Groups {source?.structure === "clear" ? "are clearly separated" : "overlap but are real"}.
+                  {typeof source?.silhouette_score === "number" ? ` Silhouette ${source.silhouette_score.toFixed(2)}.` : ""}
+                  {typeof source?.stability === "number" ? ` Stability ${source.stability.toFixed(2)} across resamples.` : ""}
+                  {typeof source?.algorithm_agreement === "number" ? ` A second clustering method agrees ${source.algorithm_agreement.toFixed(2)}.` : ""}
+                  {" "}The map keeps {Math.round(loaded.data.field.explained * 100)}% of the differences between visits, so read closeness as approximate.
+                </p>
+              </details>
+            </div>
           </section>
         )}
       </div>
