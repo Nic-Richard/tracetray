@@ -28,7 +28,14 @@ export const MIN_WEEK_VISITS = 30;
 
 const weekLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
-function MeasureCard({ measure, points, theme }: { measure: Measure; points: UxTrendPoint[]; theme: number }) {
+type Change = { day: string; note: string | null };
+
+function marks(series: UxTrendPoint[], changes: Change[]) {
+  const first = Date.parse(series[0].week_start);
+  return changes.map(change => (Date.parse(`${change.day}T00:00:00Z`) - first) / WEEK_MS).filter(at => at >= 0 && at <= series.length - 1);
+}
+
+function MeasureCard({ measure, points, theme, changes }: { measure: Measure; points: UxTrendPoint[]; theme: number; changes: Change[] }) {
   const series = points.filter(p => typeof p[measure.key] === "number");
   if (series.length === 0) {
     return <section className="panel trend"><div className="panel-head"><h2>{measure.title}</h2></div><p className="empty">Not measured on this page yet.</p></section>;
@@ -65,6 +72,20 @@ function MeasureCard({ measure, points, theme }: { measure: Measure; points: UxT
                 pointBackgroundColor: series.map((_, i) => (i === partial ? cssVar("--panel") : color)),
                 segment: { borderDash: ctx => (ctx.p1DataIndex === partial ? [5, 4] : undefined) } }]
             }}
+            plugins={[{
+              id: "changes",
+              afterDatasetsDraw(chart) {
+                const { ctx, chartArea, scales } = chart;
+                const step = scales.x.getPixelForValue(1) - scales.x.getPixelForValue(0);
+                ctx.save();
+                ctx.strokeStyle = cssVar("--ink"); ctx.lineWidth = 1.5; ctx.setLineDash([2, 3]);
+                for (const at of marks(series, changes)) {
+                  const px = scales.x.getPixelForValue(0) + at * step;
+                  ctx.beginPath(); ctx.moveTo(px, chartArea.top); ctx.lineTo(px, chartArea.bottom); ctx.stroke();
+                }
+                ctx.restore();
+              }
+            }]}
             options={{
               maintainAspectRatio: false,
               animation: false,
@@ -78,12 +99,12 @@ function MeasureCard({ measure, points, theme }: { measure: Measure; points: UxT
   );
 }
 
-export default function TrendCharts({ points }: { points: UxTrendPoint[] }) {
+export default function TrendCharts({ points, changes = [] }: { points: UxTrendPoint[]; changes?: Change[] }) {
   const theme = useThemeVersion();
   return <>
     <p className="tab-intro">Each point is one week of visits, starting Monday; the hollow one is this week so far. It's compared with the weeks before it once it has {MIN_WEEK_VISITS} visits.</p>
     {points.every(p => !p.visits)
       ? <section className="panel"><p className="empty">No visits to this page in the last few weeks.</p></section>
-      : <div className="trend-grid">{MEASURES.map(measure => <MeasureCard key={measure.key} measure={measure} points={points} theme={theme} />)}</div>}
+      : <div className="trend-grid">{MEASURES.map(measure => <MeasureCard key={measure.key} measure={measure} points={points} theme={theme} changes={changes} />)}</div>}
   </>;
 }

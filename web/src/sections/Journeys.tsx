@@ -4,6 +4,10 @@ import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
 import { useAskAbout } from "../lib/askLink";
+import { useSelection } from "../state/selection";
+import PagePulse from "../components/PagePulse";
+import DeviceSwitch from "../components/DeviceSwitch";
+import SiteFlow from "../components/SiteFlow";
 import ExpectedPaths from "../components/ExpectedPaths";
 
 function Ranked({ title, note, rows, color }: { title: string; note: string; rows: { label: string; count: number }[]; color: string }) {
@@ -30,7 +34,11 @@ export default function Journeys() {
   const api = useApi();
   const { siteKey, site } = useSite();
   const askAbout = useAskAbout();
-  const journey = useLoad(() => api.journey(siteKey), [api, siteKey]);
+  const { range, device, label } = useSelection();
+  const period = { from: range.from, to: range.to, device: device === "all" ? null : device } as const;
+  const journey = useLoad(() => api.journey(siteKey, period), [api, siteKey, range.from, range.to, device]);
+  const flow = useLoad(() => api.flow(siteKey, range.from, range.to, period.device), [api, siteKey, range.from, range.to, device]);
+  const timeseries = useLoad(() => api.timeseries(siteKey, null, 84), [api, siteKey]);
 
   if (journey.error) return <div className="content"><p className="page-status error" style={{ padding: 0 }}>{journey.error}</p></div>;
   if (!journey.data) return <p className="loading">Loading…</p>;
@@ -39,10 +47,16 @@ export default function Journeys() {
 
   return (
     <div className="content">
-      <div className="section-head">
+      <div className="section-head site-head">
         <h1 className="section-title">Journeys</h1>
-        <p className="tab-intro">How people moved through {site.name} in the last 30 days: where they arrive, where they go next, and where they leave. A journey is the pages one person opened before a 30 minute break, so one person can make several, and one journey can hold several visits.</p>
+        <DeviceSwitch single={false} />
+        <p className="tab-intro" style={{ flexBasis: "100%" }}>How people moved through {site.name}, {label}. A journey is the pages one person opened before a 30 minute break, so one person can make several.</p>
       </div>
+      <PagePulse page={null} timeseries={timeseries.data} error={timeseries.error} result={null} />
+      <section className="panel">
+        <div className="panel-head"><h2>Every route through {site.name}</h2><div className="end"><span className="ask-note">Choose a page to follow it</span></div></div>
+        {flow.error ? <p className="empty">The flow didn't load: {flow.error}</p> : !flow.data ? <p className="empty">Loading…</p> : <SiteFlow flow={flow.data} />}
+      </section>
       {journeys === 0 ? (
         <section className="panel"><div className="empty"><b>No journeys yet</b><p>Journeys appear once people start visiting.</p></div></section>
       ) : (

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clickLabel, clickMatch, describeGoal, formLabel, goalAppliesToPage, parseGoalTarget } from "../src/goals.ts";
+import { clickLabel, clickMatch, describeGoal, formLabel, goalAppliesToPage, parseGoalTarget, rateRange } from "../src/goals.ts";
 
 test("goal targets convert percentages, accept decimal commas and distinguish blank from invalid zero", () => {
   assert.deepEqual(parseGoalTarget(""), { target: null });
@@ -32,4 +32,12 @@ test("picked clicks match like the Clicks tab: link address first, then text, th
   assert.deepEqual(clickMatch({ tag: "BUTTON", id: "menu", text: null, href: null }), { id: "menu" });
   assert.equal(clickLabel({ tag: "A", id: null, text: "Pricing", href: "/pricing" }), "“Pricing”, link to /pricing");
   assert.equal(clickLabel({ tag: "BUTTON", id: null, text: "Open pack", href: null }), "“Open pack” button");
+});
+
+test("a rate's range narrows with more visits and stays inside 0 to 1", () => {
+  const small = rateRange(4, 10), large = rateRange(400, 1000);
+  assert.ok(small[1] - small[0] > large[1] - large[0]);
+  assert.ok(large[0] < 0.4 && large[1] > 0.4);
+  assert.deepEqual(rateRange(0, 0), null);
+  assert.ok(rateRange(0, 20)[0] === 0 && rateRange(20, 20)[1] === 1);
 });

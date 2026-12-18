@@ -376,14 +376,6 @@ p.tab-intro { max-width: 80ch; }
 
 /* Goal results */
 .goal-trend .panel-body { display: grid; gap: 14px; }
-.goal-plot { position: relative; height: 150px; margin-top: 12px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: end; border-bottom: 1px solid var(--line); }
-.goal-bar { display: block; border: 0; padding: 0; cursor: pointer; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--goal) 45%, var(--panel)); min-height: 0; }
-.goal-bar.best { background: var(--goal); }
-.goal-bar.current { opacity: .55; }
-.goal-target-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--good); pointer-events: none; }
-.goal-target-line small { position: absolute; left: 0; bottom: 4px; font-size: 12.5px; font-weight: 600; color: var(--good); background: var(--panel); padding: 0 4px; }
-.goal-axis { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; margin-top: -8px; }
-.goal-axis small { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .goal-progress { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .goal-progress .meter { width: 120px; }
 .goal-progress.met { color: var(--good); font-weight: 600; }
@@ -817,3 +809,25 @@ a.ask-link { text-decoration: none; }
 .site-pages td a { color: var(--ink); text-decoration: none; }
 .site-pages td a:hover b { text-decoration: underline; }
 .site-pages td small { display: block; color: var(--muted); font-size: 12px; }
+.path-builder { margin-top: 12px; }
+.path-builder summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.path-builder .path-form { margin-top: 10px; }
+
+.goal-line-chart { position: relative; margin-top: 12px; }
+.goal-line-chart svg text { fill: var(--muted); font-size: 12px; }
+.goal-line-chart .grid { stroke: var(--line); }
+.goal-line-chart .band { fill: var(--goal); fill-opacity: 0.16; }
+.goal-line-chart .rate { fill: none; stroke: var(--goal); stroke-width: 2.5; stroke-linejoin: round; }
+.goal-line-chart .target { stroke: var(--muted); stroke-dasharray: 4 4; }
+.goal-line-chart .change { stroke: var(--ink); stroke-dasharray: 2 3; }
+.goal-line-chart .pt { fill: var(--goal); stroke: var(--panel); stroke-width: 2; cursor: pointer; outline: none; }
+.goal-line-chart .pt.partial { fill: var(--panel); stroke: var(--goal); }
+.goal-line-chart .pt.on, .goal-line-chart .pt:focus-visible { stroke: var(--ink); }
+.change-range { width: 100%; max-width: 520px; height: auto; display: block; margin: 4px 0 8px; }
+.change-range text { fill: var(--muted); font-size: 12px; }
+.change-range .zero { stroke: var(--ink); }
+.change-range .span { fill: var(--d1); fill-opacity: 0.3; }
+.change-range .dot { fill: var(--d1); }
+.how-sure { margin: 10px 0; }
+.how-sure summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.how-sure p { margin-top: 8px; max-width: 78ch; }

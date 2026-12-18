@@ -186,6 +186,12 @@ router.get("/api/journey", requireAuth(), async (req, res) => {
         const siteKey = resolveSiteKey(req, account);
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
+        const from = dayOf(req.query.from), to = dayOf(req.query.to);
+        if (req.query.from || req.query.to) {
+            if (!from || !to || to < from || (Date.parse(to) - Date.parse(from)) / 86400000 >= FLOW_MAX_DAYS) return res.status(400).json({ error: "choose dates up to four months apart" });
+            const device = req.query.device === "desktop" || req.query.device === "mobile" ? req.query.device : null;
+            return res.json({ ...await getJourney(siteKey, { from, to, device, view: await viewFor(account, siteKey) }), from, to });
+        }
         res.json(await getJourney(siteKey));
     } catch (err) {
         logger.error("journey error:", err);

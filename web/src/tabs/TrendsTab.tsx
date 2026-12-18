@@ -12,6 +12,7 @@ export default function TrendsTab({ page }: { page: string }) {
   const { siteKey } = useSite();
   const { device } = useSelection();
   const trends = useLoad(() => api.uxTrends(siteKey, page, 8), [api, siteKey, page]);
+  const changes = useLoad(() => api.pageChanges(siteKey, page), [api, siteKey, page]);
   if (trends.error) return <div className="content"><p className="page-status error" style={{ padding: 0 }}>{trends.error}</p></div>;
   if (!trends.data) return <p className="loading">Loading…</p>;
   return <div className="content">
@@ -19,6 +20,6 @@ export default function TrendsTab({ page }: { page: string }) {
     <GoalTrend page={page} />
     <GroupShifts page={page} />
     <BeforeAfter page={page} />
-    <TrendCharts points={trends.data.points} />
+    <TrendCharts points={trends.data.points} changes={changes.data || []} />
   </div>;
 }

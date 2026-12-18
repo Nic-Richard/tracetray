@@ -8,6 +8,25 @@ import FindingEvidence from "./FindingEvidence";
 const today = () => new Date().toISOString().slice(0, 10);
 const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
+const points = (value: number) => `${value >= 0 ? "+" : "−"}${Math.abs(value * 100).toFixed(1)}`;
+
+// The bar is where the true difference probably sits; while it crosses zero it could be chance.
+function ChangeRange({ difference, range }: { difference: number; range: [number, number] }) {
+  const reach = Math.ceil((Math.max(0.05, Math.abs(range[0]), Math.abs(range[1]), Math.abs(difference)) * 100) / 5) * 0.05;
+  const W = 520, L = 12, x = (v: number) => L + ((v + reach) / (2 * reach)) * (W - 2 * L);
+  return (
+    <svg className="change-range" viewBox={`0 0 ${W} 64`} role="img" aria-label={`Change in the goal rate: ${points(difference)} points, likely between ${points(range[0])} and ${points(range[1])}`}>
+      <line className="zero" x1={x(0)} x2={x(0)} y1={8} y2={40} />
+      <rect className="span" x={x(range[0])} y={18} width={Math.max(2, x(range[1]) - x(range[0]))} height={12} rx={6} />
+      <circle className="dot" cx={x(difference)} cy={24} r={6} />
+      <text x={x(difference)} y={12} textAnchor="middle">{points(difference)} pts</text>
+      <text x={x(-reach)} y={58} textAnchor="middle">{points(-reach).replace(".0", "")}</text>
+      <text x={x(0)} y={58} textAnchor="middle">0</text>
+      <text x={x(reach)} y={58} textAnchor="middle">{points(reach).replace(".0", "")}</text>
+    </svg>
+  );
+}
+
 function Comparison({ page, change }: { page: string; change: PageChange }) {
   const api = useApi();
   const { siteKey } = useSite();
@@ -25,13 +44,11 @@ function Comparison({ page, change }: { page: string; change: PageChange }) {
 
   return (
     <div className="compare">
-      <p className="muted">{data.days} complete day{data.days === 1 ? "" : "s"} on each side of {dayLabel(day)}, excluding the change day: {before.visits.toLocaleString()} visits before, {after.visits.toLocaleString()} after.</p>
-      <p className="muted">{comparisonPeriods(day, data.days, data.device)}</p>
+      <p className="muted">{before.visits.toLocaleString()} visits in the {data.days} days before {dayLabel(day)}, {after.visits.toLocaleString()} in the {data.days} after. The change day is left out.</p>
       {data.provisional && <p className="muted">Provisional: collecting 14 complete days after the change. No conclusion yet.</p>}
       {comparisonStatus(data) && <p className="muted">{comparisonStatus(data)}</p>}
-      <p className="muted">{COMPARISON_TRAFFIC_NOTE}</p>
       {data.goal && <p>{comparisonGoalSummary(data.goal)}</p>}
-      {data.goal && <p className="muted">Goal completions: {data.goal.before_reached} before; {data.goal.after_reached} after.</p>}
+      {data.goal?.difference_ci && data.goal.before !== null && data.goal.after !== null && <ChangeRange difference={data.goal.after - data.goal.before} range={data.goal.difference_ci} />}
       <table>
         <thead><tr><th>Measure</th><th className="right">Before</th><th className="right">After</th><th className="right">Change</th></tr></thead>
         <tbody>
@@ -60,9 +77,15 @@ function Comparison({ page, change }: { page: string; change: PageChange }) {
         </tbody>
       </table>
       {data.goal?.verdict === "unclear" && <p className="muted">A direction is reported after 14 complete days, with at least 30 visits on each side and 30 goal completions across both ({data.goal.reached} so far). Otherwise the result stays inconclusive.</p>}
-      <p className="muted">Only the goal gets a verdict. The other rows show what changed, untested, and less scrolling or clicking can be good or bad.</p>
       {!judged && <p className="muted">Fewer than {MIN_VISITS} visits on one side, so these differences could easily be chance.</p>}
       {judged && mixShift && <p className="muted">The share of visits on phones moved from {percent(before.phoneShare!)} to {percent(after.phoneShare!)}. Phone visitors tap and scroll differently, so that alone can move these numbers.</p>}
+      <details className="how-sure">
+        <summary>How sure is this?</summary>
+        <p className="muted">{comparisonPeriods(day, data.days, data.device)}</p>
+        <p className="muted">{COMPARISON_TRAFFIC_NOTE}</p>
+        {data.goal && <p className="muted">Goal completions: {data.goal.before_reached} before; {data.goal.after_reached} after.</p>}
+        <p className="muted">Only the goal gets a verdict. The other rows show what changed, untested, and less scrolling or clicking can be good or bad.</p>
+      </details>
       {!change.finding && <div className="compare-groups">
         <b>Visitor groups</b>
         <p className="muted">Group snapshots use their own analysis periods and may overlap. They don't isolate visits before and after this change.</p>

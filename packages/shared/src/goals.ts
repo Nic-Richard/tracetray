@@ -47,3 +47,12 @@ export function parseGoalTarget(value: string): { target: number | null; error?:
 export function goalAppliesToPage(goal: Pick<Goal, "pages" | "type" | "match">, page: string): boolean {
   return (!goal.pages.length || goal.pages.includes(page)) && !(goal.type === "page" && goal.match.page === page);
 }
+
+/** The range a goal rate probably sits in (95%, Wilson), so a small week isn't read as an exact rate. */
+export function rateRange(reached: number, visits: number): [number, number] | null {
+  if (visits <= 0 || reached < 0 || reached > visits) return null;
+  const z = 1.96, p = reached / visits, d = 1 + (z * z) / visits;
+  const centre = (p + (z * z) / (2 * visits)) / d;
+  const half = (z * Math.sqrt((p * (1 - p)) / visits + (z * z) / (4 * visits * visits))) / d;
+  return [Math.max(0, centre - half), Math.min(1, centre + half)];
+}

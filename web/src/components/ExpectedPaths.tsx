@@ -48,7 +48,7 @@ function Funnel({ path, onRemoved }: { path: PathFunnel; onRemoved: () => void }
             return (
               <li key={step.page}>
                 <span className="funnel-label"><b>{pageLabel(step.page)}</b>
-                  <small>{i === 0 ? "start" : stats.fromPrevious !== null ? `${percent(stats.fromPrevious)} of the step before` : "–"} · desktop {step.desktop.toLocaleString()}, phones {step.mobile.toLocaleString()}</small>
+                  <small>{i === 0 ? "start" : stats.fromPrevious !== null ? `${percent(stats.fromPrevious)} of the step before, ${(path.steps[i - 1].all - step.all).toLocaleString()} lost` : "–"} · desktop {step.desktop.toLocaleString()}, phones {step.mobile.toLocaleString()}</small>
                 </span>
                 <span className="meter"><i style={{ width: `${(stats.fromStart || 0) * 100}%` }} /></span>
                 <b className="num">{step.all.toLocaleString()}</b>
@@ -105,7 +105,9 @@ export default function ExpectedPaths() {
         {!list.data && !list.error && <p className="muted">Counting journeys…</p>}
         {paths.map(path => <Funnel key={path.id} path={path} onRemoved={list.reload} />)}
         {list.data && !full && (
-          <form className="path-form" onSubmit={add}>
+          <details className="path-builder" open={paths.length === 0}>
+        <summary>Build a funnel</summary>
+        <form className="path-form" onSubmit={add}>
             <input value={name} onChange={event => setName(event.target.value)} placeholder="Funnel name, like Buying a tent" aria-label="Funnel name" maxLength={60} />
             <ol>
               {steps.map((step, i) => (
@@ -124,6 +126,7 @@ export default function ExpectedPaths() {
             </div>
             {error && <p className="form-error">{error}</p>}
           </form>
+        </details>
         )}
       </div>
     </section>

@@ -89,7 +89,7 @@ export function createApi({ baseUrl = "", getToken }: ApiOptions) {
     wins: (siteKey: string) => request<Win[]>("GET", "/api/wins", { siteKey }),
     compare: (siteKey: string, page: string, day: string, change?: string) => request<ChangeComparison>("GET", "/api/compare", { siteKey, query: { page, day, change } }),
     recentSessions: (siteKey: string, limit = 50) => request<RecentSession[]>("GET", "/api/sessions/recent", { siteKey, query: { limit } }),
-    journey: (siteKey: string) => request<Journey>("GET", "/api/journey", { siteKey }),
+    journey: (siteKey: string, period?: { from: string; to: string; device: Device | null }) => request<Journey>("GET", "/api/journey", { siteKey, query: { ...period } }),
     worthALook: (siteKey: string) => request<{ findings: Finding[] }>("GET", "/api/worth-a-look", { siteKey }),
     flow: (siteKey: string, from: string, to: string, device: Device | null) => request<SiteFlow>("GET", "/api/flow", { siteKey, query: { from, to, device } }),
     attention: (siteKey: string, page?: string | null) => request<AttentionProfile>("GET", "/api/attention-profile", { siteKey, query: { page } }),

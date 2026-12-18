@@ -235,9 +235,10 @@ function splitJourneys(sessions) {
 }
 
 // Journeys over the last `days`, read one visitor at a time so memory doesn't grow with traffic.
-async function getJourney(siteKey, { days = 30, now = Date.now() } = {}) {
+async function getJourney(siteKey, { days = 30, now = Date.now(), from = null, to = null, device = null, view = null } = {}) {
+    const start = from ? Date.parse(`${from}T00:00:00Z`) : (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS;
     const cursor = Session.find(
-        { site_key: siteKey, end_time: { $ne: null }, visitor_id: { $ne: null }, start_time: { $gte: (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS } },
+        within({ site_key: siteKey, end_time: { $ne: null }, visitor_id: { $ne: null }, ...(device ? { device_type: device } : {}), start_time: { $gte: start, ...(to ? { $lt: Date.parse(`${to}T00:00:00Z`) + DAY_MS } : {}) } }, countsOnly(view)),
         { visitor_id: 1, page: 1, start_time: 1, end_time: 1, _id: 0 }
     ).sort({ visitor_id: 1, start_time: 1 }).lean().cursor();
 
