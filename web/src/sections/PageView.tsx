@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, NavLink, useLocation, useParams } from "react-router";
+import { NavLink, useLocation, useParams } from "react-router";
 import { MIN_ANALYSIS_VISITS as MIN_SESSIONS, analysisPeriod, countOf, isPageGroup, pageLabel, pagePath, timeAgo, type GoalRate, type Stats, type Timeseries } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
@@ -7,6 +7,7 @@ import { useSelection } from "../state/selection";
 import { useLoad } from "../lib/useLoad";
 import { heatColor } from "../lib/heat";
 import GroupingNudge from "../components/GroupingNudge";
+import FirstVisit from "../components/FirstVisit";
 import GroupPages from "../components/GroupPages";
 import WhoVisits from "../components/WhoVisits";
 import PagePulse from "../components/PagePulse";
@@ -50,11 +51,13 @@ function Overview({ page, stats, timeseries, timeseriesError, goal, groupSize, o
     <div className="content">
       <PagePulse page={page} timeseries={timeseries} error={timeseriesError} goal={goal} result={result} />
       <GroupingNudge page={page} />
-      <div className="split">
-        <div className="split-stack">
-          {isPageGroup(page) && <GroupPages key={page} page={page} groupSize={groupSize || 0} />}
-          {result && <SummaryPanel key={`${result.site_key}:${page}`} result={result} page={page} />}
-        </div>
+      <div className={isPageGroup(page) || result ? "split" : undefined}>
+        {(isPageGroup(page) || result) && (
+          <div className="split-stack">
+            {isPageGroup(page) && <GroupPages key={page} page={page} groupSize={groupSize || 0} />}
+            {result && <SummaryPanel key={`${result.site_key}:${page}`} result={result} page={page} />}
+          </div>
+        )}
         {result ? <WhoVisits result={result} page={page} /> : (
           <section className="panel">
             <div className="empty">
@@ -136,14 +139,7 @@ export default function PageView({ onPickPage, onJump }: { onPickPage: () => voi
   }
   if (!pages) return <p className="loading">Loading…</p>;
   if (!page) {
-    return (
-      <div className="placeholder-section">
-        <h1>No pages yet</h1>
-        {status && <p role="status">{status.text}</p>}
-        <p>Add the tracking snippet from Setup to your site. Pages show up here as soon as someone visits.</p>
-        <p><Link className="btn primary" to={{ pathname: "/setup", search }}>Get the snippet</Link></p>
-      </div>
-    );
+    return <>{status && <p className="page-status" role="status" style={{ padding: "16px 24px 0" }}>{status.text}</p>}<FirstVisit /></>;
   }
 
   const summary = pages.find(p => p.page === page);

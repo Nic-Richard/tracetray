@@ -1,5 +1,8 @@
 import { Link, useLocation } from "react-router";
 import { pageLabel, type Finding } from "@tracetray/shared";
+import { useApi } from "../api";
+import { useSite } from "../state/site";
+import { useLoad } from "../lib/useLoad";
 
 const RING = 119.4;
 
@@ -14,6 +17,9 @@ function Ring({ value }: { value: number }) {
 
 export default function WorthALook({ findings, error }: { findings: Finding[] | null; error: string }) {
   const { search } = useLocation();
+  const api = useApi();
+  const { siteKey } = useSite();
+  const goals = useLoad(() => api.goals(siteKey), [api, siteKey]);
   const to = (finding: Finding) => {
     const next = new URLSearchParams(search);
     next.set("page", finding.page);
@@ -25,7 +31,9 @@ export default function WorthALook({ findings, error }: { findings: Finding[] | 
       <div className="panel-head"><h2>Worth a look</h2></div>
       {error ? <p className="empty">Findings didn't load: {error}</p>
         : !findings ? <p className="empty">Loading…</p>
-        : findings.length === 0 ? <p className="empty">Nothing stands out yet. Busy pages with a goal and a few weeks of visits give this the most to find.</p>
+        : findings.length === 0 ? (goals.data && goals.data.goals.length === 0
+          ? <p className="empty">Nothing stands out yet. <Link to={{ pathname: "/setup", search }}>Set a goal</Link> and this can show what goes with reaching it.</p>
+          : <p className="empty">Nothing stands out yet. This looks at the busiest pages as visits build up.</p>)
         : (
           <div className="findings">
             {findings.map(finding => (

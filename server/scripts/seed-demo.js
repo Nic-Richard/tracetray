@@ -11,7 +11,7 @@ const { regroupSite } = require("../src/lib/pageDays");
 const { backfillGoal } = require("../src/lib/goalHits");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const VISITORS = 3200;
+const VISITORS = Number.isInteger(Number(process.env.DEMO_VISITORS)) && process.env.DEMO_VISITORS !== "" ? Math.max(0, Number(process.env.DEMO_VISITORS)) : 3200;
 const HISTORY_DAYS = 84;
 const CHANGE_DAYS_AGO = 20;
 // An Instagram post that went around brings extra, mostly casual visitors from then on.

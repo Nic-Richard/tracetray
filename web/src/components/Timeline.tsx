@@ -3,6 +3,7 @@ import type { DayCount } from "@tracetray/shared";
 import { MIN_DAYS, useSelection } from "../state/selection";
 import { shortDay, utcToday } from "../lib/periods";
 
+const SPARSE_DAY = 8;
 const HEIGHT = 150, TOP = 18, AXIS = 22;
 const GRAB_PX = 12, CHAR_PX = 7;
 // A press shorter than this is a click, not a new period.
@@ -35,7 +36,9 @@ export default function Timeline({ series, changes }: { series: DayCount[]; chan
     const x = (i: number) => ((i + 0.5) / n) * width;
     const y = (value: number) => HEIGHT - (value / top) * (HEIGHT - TOP);
     const area = (low: number[], high: number[]) => whole < 2 ? "" : `M${high.slice(0, whole).map((v, i) => `${x(i)},${y(v)}`).join("L")}L${low.slice(0, whole).map((v, i) => `${x(i)},${y(v)}`).reverse().join("L")}Z`;
-    return { desktop, phones, stack, partial, y, desktopArea: area(new Array(n).fill(0), desktop), phoneArea: area(desktop, stack) };
+    // A few visits a day aren't a trend, so each day is drawn on its own rather than joined into a shape.
+    const columns = Math.max(0, ...stack) <= SPARSE_DAY;
+    return { desktop, phones, stack, partial, y, x, columns, desktopArea: area(new Array(n).fill(0), desktop), phoneArea: area(desktop, stack) };
   }, [series, days, device, n, width]);
 
   const x = (i: number) => (i / n) * width;
@@ -113,8 +116,18 @@ export default function Timeline({ series, changes }: { series: DayCount[]; chan
       {width > 0 && (
         <svg width={width} height={HEIGHT + AXIS} role="group" aria-label={`Visits by day, ${label} chosen. Drag or use the two sliders to change the dates.`}
           onPointerDown={down} onPointerMove={move} onPointerUp={release} onPointerCancel={abandon} onPointerLeave={() => setOver(null)}>
-          <path d={drawn.desktopArea} className="area desktop" />
-          <path d={drawn.phoneArea} className="area phones" />
+          {drawn.columns ? days.map((day, i) => {
+            const w = Math.max(2, (width / n) * 0.7), left = drawn.x(i) - w / 2, upTo = i === n - 1 && drawn.partial ? 0 : 1;
+            return upTo && (drawn.stack[i] > 0) && (
+              <g key={day}>
+                <rect className="area desktop" x={left} width={w} y={drawn.y(drawn.desktop[i])} height={HEIGHT - drawn.y(drawn.desktop[i])} />
+                <rect className="area phones" x={left} width={w} y={drawn.y(drawn.stack[i])} height={drawn.y(drawn.desktop[i]) - drawn.y(drawn.stack[i])} />
+              </g>
+            );
+          }) : <>
+            <path d={drawn.desktopArea} className="area desktop" />
+            <path d={drawn.phoneArea} className="area phones" />
+          </>}
           {drawn.partial && <rect className="today" x={x(n - 1) + 1} width={Math.max(2, x(1) - 2)} y={drawn.y(drawn.stack[n - 1])} height={HEIGHT - drawn.y(drawn.stack[n - 1])} />}
           <rect className="outside" x={0} y={0} width={x(from)} height={HEIGHT} />
           <rect className="outside" x={x(to)} y={0} width={Math.max(0, width - x(to))} height={HEIGHT} />

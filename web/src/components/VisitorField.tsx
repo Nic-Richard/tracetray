@@ -24,7 +24,7 @@ interface Props {
   noun: string;
 }
 
-type Layout = { pos: [number, number][]; radius: number; tags: { x: number; y: number; name: string; note: string }[] };
+type Layout = { pos: [number, number][]; radius: number; tags: { x: number; y: number; name: string; note: string }[]; height: number };
 
 function weekLabel(from: number, week: number) {
   return new Date(from + week * 7 * 86400000).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
@@ -45,7 +45,7 @@ export default function VisitorField({ field, goal, sections, changes, groups, g
   const theme = useThemeVersion();
   const hasGoal = goal !== null && field.dots.some(d => d[3] >= 0);
   const small = width > 0 && width < 500;
-  const height = small ? 390 : 470;
+  const baseHeight = small ? 390 : 470;
 
   useEffect(() => {
     const el = box.current;
@@ -67,7 +67,7 @@ export default function VisitorField({ field, goal, sections, changes, groups, g
     if (!width) return null;
     const dots = field.dots, R = small ? 1.8 : 2.8;
     if (arrange === "alike") {
-      return { pos: dots.map(d => [R + 8 + (d[0] / 1000) * (width - 2 * R - 16), R + 8 + (d[1] / 1000) * (height - 2 * R - 16)]), radius: R, tags: [] };
+      return { pos: dots.map(d => [R + 8 + (d[0] / 1000) * (width - 2 * R - 16), R + 8 + (d[1] / 1000) * (baseHeight - 2 * R - 16)]), radius: R, tags: [], height: baseHeight };
     }
     const key = (d: FieldDot) =>
       arrange === "group" ? d[2] : arrange === "outcome" ? (d[3] > 0 ? 1 : 0) : arrange === "section" ? sectionOf(d[4]) : d[5];
@@ -79,9 +79,13 @@ export default function VisitorField({ field, goal, sections, changes, groups, g
         : arrange === "outcome" ? (k ? `Reached ${goal}` : "Didn't")
           : arrange === "section" ? (sections[k]?.name || "Top only") : field.sources[k] ?? "Other";
     const cols = small ? Math.min(2, keys.length) : Math.min(keys.length, 3), rows = Math.ceil(keys.length / cols);
-    const cw = width / cols, ch = height / rows;
+    const cw = width / cols, baseRow = baseHeight / rows;
     const biggest = Math.max(...keys.map(k => by.get(k)!.length));
-    const step = Math.min(13, Math.sqrt(Math.max(1, (cw - 16) * (ch - 56)) / (biggest * 1.08)));
+    const step = Math.min(13, Math.sqrt(Math.max(1, (cw - 16) * (baseRow - 56)) / (biggest * 1.08)));
+    // Few visits don't need the full height: a row is as tall as its tallest stack of dots, so the dots don't sit at the bottom of an empty panel.
+    const perRow = Math.max(3, Math.floor((cw - 16) / step));
+    const ch = Math.min(baseRow, Math.max(150, Math.ceil(biggest / perRow) * step + 70));
+    const height = ch * rows;
     const pos: [number, number][] = [];
     const tags: Layout["tags"] = [];
     keys.forEach((k, j) => {
@@ -94,9 +98,10 @@ export default function VisitorField({ field, goal, sections, changes, groups, g
         note: `${list.length.toLocaleString()} visits${hasGoal ? `, ${percent(reached / list.length, 0)} reached it` : ""}`
       });
     });
-    return { pos, radius: clamp(step * 0.4, 1.4, 5.2), tags };
+    return { pos, radius: clamp(step * 0.4, 1.4, 5.2), tags, height };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [field, arrange, width, height, small, groups, sections, goal, hasGoal]);
+  }, [field, arrange, width, baseHeight, small, groups, sections, goal, hasGoal]);
+  const height = layout?.height ?? baseHeight;
 
   const draw = (opts: { focus: number | null; week: number | null; colour: Colour }) => {
     const el = canvas.current;

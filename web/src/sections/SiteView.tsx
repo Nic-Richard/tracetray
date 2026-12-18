@@ -1,4 +1,3 @@
-import { Link, useLocation } from "react-router";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useSelection } from "../state/selection";
@@ -9,6 +8,7 @@ import SiteFlow from "../components/SiteFlow";
 import WorthALook from "../components/WorthALook";
 import SitePages from "../components/SitePages";
 import GroupingNudge from "../components/GroupingNudge";
+import FirstVisit from "../components/FirstVisit";
 
 const TIMELINE_DAYS = 84;
 
@@ -16,7 +16,6 @@ export default function SiteView() {
   const api = useApi();
   const { siteKey, site, pages, pagesError, reloadPages } = useSite();
   const { range, device, label } = useSelection();
-  const { search } = useLocation();
   const timeseries = useLoad(() => api.timeseries(siteKey, null, TIMELINE_DAYS), [api, siteKey]);
   const flow = useLoad(() => api.flow(siteKey, range.from, range.to, device === "all" ? null : device), [api, siteKey, range.from, range.to, device]);
   const findings = useLoad(() => api.worthALook(siteKey), [api, siteKey]);
@@ -31,15 +30,7 @@ export default function SiteView() {
     );
   }
   if (!pages) return <p className="loading">Loading…</p>;
-  if (!pages.length) {
-    return (
-      <div className="placeholder-section">
-        <h1>No pages yet</h1>
-        <p>Add the tracking snippet from Setup to your site. Pages show up here as soon as someone visits.</p>
-        <p><Link className="btn primary" to={{ pathname: "/setup", search }}>Get the snippet</Link></p>
-      </div>
-    );
-  }
+  if (!pages.length) return <FirstVisit />;
 
   return (
     <div className="content site-view">

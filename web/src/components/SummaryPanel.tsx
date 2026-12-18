@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { analysisAdvice, pagePath, type AnalysisResult, type FindingReference } from "@tracetray/shared";
+import { analysisAdvice, pagePath, smallSampleNote, visitCount, type AnalysisResult, type FindingReference } from "@tracetray/shared";
 import { useAskAbout } from "../lib/askLink";
 import BeforeAfter from "./BeforeAfter";
 
@@ -8,7 +8,14 @@ export default function SummaryPanel({ result, page }: { result: AnalysisResult;
   const advice = analysisAdvice(result);
   const [source, setSource] = useState<FindingReference | null>(null);
   const [following, setFollowing] = useState(false);
-  if (advice.length === 0) return null;
+  if (advice.length === 0) {
+    return (
+      <section className="panel summary">
+        <div className="panel-head"><h2>What to try</h2></div>
+        <p className="panel-note">{smallSampleNote(visitCount(result, "desktop"), "desktop") ?? "Nothing to suggest from the latest analysis."}</p>
+      </section>
+    );
+  }
 
   return (
     <><section className="panel summary">

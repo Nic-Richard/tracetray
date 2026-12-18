@@ -9,7 +9,7 @@ if (refusal) {
     process.exit(1);
 }
 
-const KEEP = new Set(["PATH", "HOME", "LANG", "TZ", "MONGODB_URI", "PORT", "PAGESHOT_DIR", "PAGESHOT_BROWSER"]);
+const KEEP = new Set(["PATH", "HOME", "LANG", "TZ", "MONGODB_URI", "PORT", "PAGESHOT_DIR", "PAGESHOT_BROWSER", "DEMO_VISITORS"]);
 for (const name of Object.keys(process.env)) if (!KEEP.has(name)) delete process.env[name];
 Object.assign(process.env, { NODE_ENV: "development", CLERK_PUBLISHABLE_KEY: "demo", STRIPE_SECRET_KEY: "sk_test_demo_placeholder" });
 
