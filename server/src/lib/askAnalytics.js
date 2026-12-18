@@ -9,6 +9,7 @@ const { Account } = require("../db/models");
 const { goalRate, goalTotals, goalWeeks, mainGoalFor } = require("./goalHits");
 const logger = require("./logger");
 const { maskForModel } = require("./privacy");
+const { noteEvidence } = require("./askEvidence");
 
 const ASK_MODEL   = process.env.ASK_MODEL || "claude-haiku-5-5";
 const ASK_EFFORT  = process.env.ASK_EFFORT || "medium";
@@ -328,6 +329,7 @@ async function askAnalytics({ siteKey, siteName, siteHost, question, history, vi
         { role: "user", content: `Website: ${siteName || "unnamed"}\nToday: ${new Date().toISOString().slice(0, 10)} (UTC)\n\n${question}` }
     ];
     const toolsUsed = [];
+    const evidence = [];
     const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
     // Haiku has no server-side refusal fallback.
     const fallback = model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" };
@@ -350,7 +352,7 @@ async function askAnalytics({ siteKey, siteName, siteHost, question, history, vi
         for (const key of Object.keys(usage)) usage[key] += response.usage?.[key] || 0;
 
         if (response.stop_reason === "refusal") {
-            return { answer: "I can't help with that question. Try asking about your visitors, pages or traffic.", toolsUsed, usage };
+            return { answer: "I can't help with that question. Try asking about your visitors, pages or traffic.", toolsUsed, evidence, usage };
         }
 
         messages.push({ role: "assistant", content: response.content });
@@ -358,13 +360,14 @@ async function askAnalytics({ siteKey, siteName, siteHost, question, history, vi
 
         if (response.stop_reason !== "tool_use" || calls.length === 0) {
             const answer = response.content.filter(b => b.type === "text").map(b => b.text).join("\n").trim();
-            return { answer: answer || "I couldn't put together an answer from the data. Try rephrasing the question.", toolsUsed, usage };
+            return { answer: answer || "I couldn't put together an answer from the data. Try rephrasing the question.", toolsUsed, evidence, usage };
         }
 
         const results = await Promise.all(calls.map(async call => {
             toolsUsed.push(call.name);
             try {
                 const data = await runTool(siteKey, call.name, call.input || {}, { siteHost, view });
+                noteEvidence(evidence, call.name, call.input || {}, data);
                 return { type: "tool_result", tool_use_id: call.id, content: JSON.stringify(data) };
             } catch (err) {
                 logger.warn(`ask tool ${call.name} failed:`, err.message);
@@ -374,7 +377,7 @@ async function askAnalytics({ siteKey, siteName, siteHost, question, history, vi
         messages.push({ role: "user", content: results });
     }
 
-    return { answer: "That question needed more lookups than I can do at once. Try asking something narrower.", toolsUsed, usage };
+    return { answer: "That question needed more lookups than I can do at once. Try asking something narrower.", toolsUsed, evidence, usage };
 }
 
 module.exports = { askAnalytics, runTool, cleanHistory, summariseAnalysis, TOOLS, ASK_MODEL };

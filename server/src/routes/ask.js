@@ -46,7 +46,7 @@ router.post("/api/ask", requireAuth(), userLimit, async (req, res) => {
         if (!siteHost && site?.url) {
             try { siteHost = new URL(site.url).hostname.replace(/^www\./, ""); } catch {}
         }
-        const { answer, toolsUsed, usage } = await askAnalytics({
+        const { answer, toolsUsed, evidence, usage } = await askAnalytics({
             siteKey,
             siteName: site?.name || site?.url,
             siteHost,
@@ -57,7 +57,7 @@ router.post("/api/ask", requireAuth(), userLimit, async (req, res) => {
 
         await recordAskQuestion(account._id);
         logger.info(`ask ${siteKey}: ${toolsUsed.length} lookups, ${usage.input_tokens} in / ${usage.cache_read_input_tokens} cached / ${usage.output_tokens} out on ${ASK_MODEL}`);
-        res.json({ answer, lookups: [...new Set(toolsUsed)] });
+        res.json({ answer, lookups: [...new Set(toolsUsed)], evidence });
     } catch (err) {
         if (err.code === "AI_UNAVAILABLE") return res.status(503).json({ error: "questions aren't available right now" });
         logger.error("ask error:", err);

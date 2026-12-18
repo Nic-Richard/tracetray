@@ -858,3 +858,13 @@ a.ask-link { text-decoration: none; }
 .details-table th:first-child, .details-table td:first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; }
 .lookups a { background: color-mix(in srgb, var(--d1) 12%, var(--panel)); color: var(--ink-2); border-radius: 999px; padding: 2px 10px; text-decoration: none; }
 .lookups a:hover { color: var(--ink); text-decoration: underline; }
+.ask-evidence { margin: 12px 0 0; }
+.ask-evidence svg { width: 100%; max-width: 420px; height: auto; display: block; }
+.ask-evidence-title { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.ask-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 520px; }
+.ask-bars li { display: grid; grid-template-columns: minmax(80px, 180px) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.ask-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.ask-bar { background: var(--canvas); border-radius: 4px; height: 10px; overflow: hidden; }
+.ask-bar i { display: block; height: 100%; background: var(--desktop); border-radius: 4px; }
+.ask-bar-value { font-variant-numeric: tabular-nums; color: var(--ink); }
+.ask-evidence a { color: var(--ink-2); }

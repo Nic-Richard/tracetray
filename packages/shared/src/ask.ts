@@ -1,4 +1,4 @@
-import type { AskTurn } from "./types";
+import type { AskEvidence, AskTurn } from "./types";
 
 export const ASK_STARTERS = [
   "Which pages got the most visits in the last 30 days?",
@@ -18,6 +18,7 @@ export interface AskEntry {
   question: string;
   answer?: string;
   lookups?: string[];
+  evidence?: AskEvidence[];
   error?: string;
   retryable?: boolean;
 }

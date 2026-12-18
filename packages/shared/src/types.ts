@@ -607,9 +607,22 @@ export interface AskTurn {
   text: string;
 }
 
+export type AskChart =
+  | { kind: "bars"; title: string; unit: string | null; rows: { label: string; value: number; note?: string }[] }
+  | { kind: "days"; title: string; rows: { label: string; desktop: number; mobile: number }[] }
+  | { kind: "weeks"; title: string; rows: { label: string; value: number }[] };
+
+export interface AskEvidence {
+  name: string;
+  page: string | null;
+  days: number | null;
+  chart: AskChart | null;
+}
+
 export interface AskAnswer {
   answer: string;
   lookups: string[];
+  evidence?: AskEvidence[];
 }
 
 export interface AnalysisPermit {

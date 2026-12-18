@@ -116,3 +116,29 @@ test("groups that didn't hold up never reach the model, and it is told why", () 
     assert.match(none.visitor_types_note, /desktop/);
     assert.equal(summariseAnalysis({ structure: "clear", session_count: 40, clusters: [group] }).visitor_types_note, undefined);
 });
+
+test("evidence keeps a lookup name, a page, a day count and a chart built from the result", async (t) => {
+    t.mock.method(siteData, "getTimeseries", async () => ({ series: [{ date: "2026-12-01", desktop: 3, mobile: 2, engaged: 1 }], total_sessions: 5, engaged_sessions: 1, engagement_rate: 0.2 }));
+    const client = fakeClient([
+        { stop_reason: "tool_use", usage, content: [
+            toolCall("a", "get_traffic_trend", { days: 14, page: "/shop", note: "<b>x</b>" }),
+            toolCall("b", "get_traffic_trend", { days: 14, page: "/shop" }),
+            toolCall("c", "get_traffic_trend", { days: 9000 })
+        ] },
+        { stop_reason: "end_turn", usage, content: [{ type: "text", text: "Done." }] },
+    ]);
+    const result = await askAnalytics({ siteKey: "tt_mine", siteName: "Example", question: "How is traffic?", client });
+    const chart = { kind: "days", title: "Visits per day", rows: [{ label: "2026-12-01", desktop: 3, mobile: 2 }] };
+    assert.deepEqual(result.evidence, [
+        { name: "get_traffic_trend", page: "/shop", days: 14, chart },
+        { name: "get_traffic_trend", page: null, days: null, chart }
+    ]);
+});
+
+test("each lookup draws what it found, and nothing for an empty result", () => {
+    const { chartFor } = require("../src/lib/askEvidence");
+    assert.deepEqual(chartFor("get_traffic_sources", { sources: [{ source: "google.com", count: 7 }, { source: "direct", count: 0 }] }).rows, [{ label: "google.com", value: 7 }]);
+    assert.deepEqual(chartFor("get_goals", { goals: [{ goal: "Buy", visits: 40, reached: 10 }] }).rows, [{ label: "Buy", value: 25, note: "10 of 40" }]);
+    assert.equal(chartFor("get_top_clicks", []), null);
+    assert.equal(chartFor("get_goals", "This website has no goals yet."), null);
+});

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ASK_STARTERS as STARTERS, ASK_LOOKUPS as LOOKUPS, answerBlocks, answerSpans, askHistory, type AskEntry as Entry } from "@tracetray/shared";
+import { ASK_STARTERS as STARTERS, ASK_LOOKUPS as LOOKUPS, answerBlocks, answerSpans, askHistory, type AskEntry as Entry, type AskEvidence } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 
@@ -9,6 +9,44 @@ const LOOKUP_VIEWS: Record<string, string> = {
   get_top_clicks: "/pages/attention", get_traffic_sources: "/pages", get_visitor_journeys: "/journeys",
   get_ux_trends: "/pages/trends", get_attention: "/pages/attention", get_goals: "/setup#goals"
 };
+
+// Draws the numbers the answer rested on, from the lookup result itself.
+function Evidence({ evidence, to }: { evidence: AskEvidence; to: object | null }) {
+  const chart = evidence.chart;
+  if (!chart) return null;
+  const width = 320, height = 70;
+  const columns = chart.kind === "bars" ? null : chart.rows;
+  const top = columns ? Math.max(1, ...columns.map(d => ("value" in d ? d.value : d.desktop + d.mobile))) : 1;
+  const step = columns ? width / columns.length : 0;
+  const most = chart.kind === "bars" ? Math.max(1, ...chart.rows.map(r => r.value)) : 1;
+  return (
+    <figure className="ask-evidence">
+      <figcaption className="ask-evidence-title">{chart.title}{evidence.days ? `, last ${evidence.days} days` : ""}{to && <> <Link to={to}>Open</Link></>}</figcaption>
+      {chart.kind === "bars" ? (
+        <ul className="ask-bars">
+          {chart.rows.map(row => (
+            <li key={row.label} title={row.note}>
+              <span className="ask-bar-label">{row.label}</span>
+              <span className="ask-bar"><i style={{ width: `${Math.max(2, (row.value / most) * 100)}%` }} /></span>
+              <span className="ask-bar-value">{row.value.toLocaleString()}{chart.unit || ""}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={chart.title}>
+          {chart.rows.map((d, i) => {
+            const first = "value" in d ? d.value : d.desktop, second = "value" in d ? 0 : d.mobile;
+            const a = (first / top) * (height - 4), b = (second / top) * (height - 4);
+            return <g key={d.label}><title>{`${d.label}: ${first + second}`}</title>
+              <rect x={i * step + 1} width={Math.max(1, step - 2)} y={height - a} height={a} fill="var(--desktop)" />
+              {b > 0 && <rect x={i * step + 1} width={Math.max(1, step - 2)} y={height - a - b} height={b} fill="var(--mobile)" />}
+            </g>;
+          })}
+        </svg>
+      )}
+    </figure>
+  );
+}
 
 function bold(text: string): ReactNode[] {
   return answerSpans(text).map((part, i) => (part.bold ? <strong key={i}>{part.text}</strong> : <Fragment key={i}>{part.text}</Fragment>));
@@ -30,6 +68,13 @@ export default function Ask() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const evidenceLink = (target: string, page?: string | null) => {
+    const [pathname, hash] = target.split("#");
+    const next = new URLSearchParams(params);
+    next.delete("q");
+    if (page && pathname.startsWith("/pages")) next.set("page", page);
+    return { pathname, search: next.size ? `?${next}` : "", hash: hash ? `#${hash}` : "" };
+  };
   const viewLink = (target: string) => {
     const [pathname, hash] = target.split("#");
     const next = new URLSearchParams(params);
@@ -55,7 +100,7 @@ export default function Ask() {
     setEntries(current => [...current, { question }]);
     try {
       const result = await api.ask(siteKey, question, history);
-      setEntries(current => current.map((e, i) => (i === current.length - 1 ? { ...e, answer: result.answer, lookups: result.lookups } : e)));
+      setEntries(current => current.map((e, i) => (i === current.length - 1 ? { ...e, answer: result.answer, lookups: result.lookups, evidence: result.evidence } : e)));
     } catch (err) {
       const message = err instanceof Error ? err.message : "couldn't answer that just now";
       setEntries(current => current.map((e, i) => (i === current.length - 1 ? { ...e, error: message.charAt(0).toUpperCase() + message.slice(1) } : e)));
@@ -102,6 +147,7 @@ export default function Ask() {
               : entry.answer ? (
                 <div className="bubble-a">
                   <Answer text={entry.answer} />
+                  {entry.evidence?.filter(e => e.chart).slice(0, 3).map(e => <Evidence key={`${e.name}${e.page}${e.days}`} evidence={e} to={LOOKUP_VIEWS[e.name] ? evidenceLink(LOOKUP_VIEWS[e.name], e.page) : null} />)}
                   {(entry.lookups?.length || 0) > 0 && (
                     <div className="lookups">Looked at {[...new Set(entry.lookups)].map(name => LOOKUP_VIEWS[name] ? <Link key={name} to={viewLink(LOOKUP_VIEWS[name])}>{LOOKUPS[name] || name}</Link> : <span key={name}>{LOOKUPS[name] || name}</span>)}</div>
                   )}
