@@ -80,8 +80,15 @@ router.get("/api/sessions/recent", requireAuth(), async (req, res) => {
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
         const limit    = Math.min(parseInt(req.query.limit) || 20, 100);
+        const day = value => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00Z`) : NaN);
+        const start = day(String(req.query.from || "")), end = day(String(req.query.to || ""));
+        const range = {
+            ...(Number.isFinite(start) ? { $gte: start } : {}),
+            ...(Number.isFinite(end) ? { $lt: end + 24 * 60 * 60 * 1000 } : {})
+        };
+        const device = req.query.device === "desktop" || req.query.device === "mobile" ? { device_type: req.query.device } : {};
         const sessions = await Session.find(
-            within({ site_key: siteKey, end_time: { $ne: null } }, await viewFor(account, siteKey)),
+            within({ site_key: siteKey, end_time: { $ne: null }, ...device, ...(Object.keys(range).length ? { start_time: range } : {}) }, await viewFor(account, siteKey)),
             { session_id:1, start_time:1, end_time:1, page:1, summary:1, device_type:1, referrer:1, _id:0 }
         ).sort({ start_time: -1 }).limit(limit).lean();
 
