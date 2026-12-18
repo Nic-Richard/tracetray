@@ -567,6 +567,7 @@ export interface RecentSession {
   end_time: number | string;
   page: string;
   device_type: Device;
+  source?: string | null;
   summary?: {
     duration_ms?: number;
     total_events?: number;

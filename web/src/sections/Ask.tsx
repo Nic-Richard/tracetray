@@ -1,8 +1,14 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { ASK_STARTERS as STARTERS, ASK_LOOKUPS as LOOKUPS, answerBlocks, answerSpans, askHistory, type AskEntry as Entry } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
+
+const LOOKUP_VIEWS: Record<string, string> = {
+  list_pages: "/site", get_pages_in_group: "/site", get_overview: "/pages", get_traffic_trend: "/pages",
+  get_top_clicks: "/pages/attention", get_traffic_sources: "/pages", get_visitor_journeys: "/journeys",
+  get_ux_trends: "/pages/trends", get_attention: "/pages/attention", get_goals: "/setup#goals"
+};
 
 function bold(text: string): ReactNode[] {
   return answerSpans(text).map((part, i) => (part.bold ? <strong key={i}>{part.text}</strong> : <Fragment key={i}>{part.text}</Fragment>));
@@ -24,6 +30,12 @@ export default function Ask() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const viewLink = (target: string) => {
+    const [pathname, hash] = target.split("#");
+    const next = new URLSearchParams(params);
+    next.delete("q");
+    return { pathname, search: next.size ? `?${next}` : "", hash: hash ? `#${hash}` : "" };
+  };
   const endRef = useRef<HTMLDivElement>(null);
 
   const shownSite = useRef(siteKey);
@@ -91,7 +103,7 @@ export default function Ask() {
                 <div className="bubble-a">
                   <Answer text={entry.answer} />
                   {(entry.lookups?.length || 0) > 0 && (
-                    <div className="lookups">Looked at {[...new Set(entry.lookups)].map(name => <span key={name}>{LOOKUPS[name] || name}</span>)}</div>
+                    <div className="lookups">Looked at {[...new Set(entry.lookups)].map(name => LOOKUP_VIEWS[name] ? <Link key={name} to={viewLink(LOOKUP_VIEWS[name])}>{LOOKUPS[name] || name}</Link> : <span key={name}>{LOOKUPS[name] || name}</span>)}</div>
                   )}
                 </div>
               ) : <div className="bubble-a pending"><p>Looking at your data…</p></div>}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { AnalysisResult, DeviceAnalysis } from "@tracetray/shared";
 import { visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
@@ -32,7 +33,13 @@ function fixed(value: number, feature: string): string {
   return value.toFixed(size >= 100 ? 0 : size >= 1 ? 2 : 3);
 }
 
+function csvCell(value: string | number): string {
+  const text = String(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
 function Model({ title, data, result, device }: { title: string; data: DeviceAnalysis | null | undefined; result: AnalysisResult; device: "desktop" | "mobile" }) {
+  const [copied, setCopied] = useState(false);
   if (!data?.clusters?.length) return null;
   const features = Object.keys(data.clusters[0].feature_means || {});
   const types = visitorTypes(result, device);
@@ -48,11 +55,32 @@ function Model({ title, data, result, device }: { title: string; data: DeviceAna
     ? `No reliable groups: every split left a group of fewer than ${minSize} visits, which is a few unusual visits rather than a kind of visitor. The dashboard treats these visitors as one.`
     : data.structure ? STRUCTURE[data.structure] : null;
 
+  async function copy() {
+    const head = ["Feature", ...ordered.map(c => names[c.id] || `Group ${c.id + 1}`), "Effect size"];
+    const lines = features.map(feature => {
+      const test = data!.kruskal_wallis?.find(k => k.feature === feature);
+      return [NAMES[feature] || feature, ...ordered.map(c => typeof c.feature_means[feature] === "number" ? fixed(c.feature_means[feature] as number, feature) : ""), test?.effect_size != null ? test.effect_size.toFixed(2) : ""];
+    });
+    try {
+      await navigator.clipboard.writeText([head, ...lines].map(row => row.map(csvCell).join(",")).join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* clipboard unavailable */ }
+  }
+  // Tint only rows that differ clearly, so shading never suggests a gap the test doesn't back.
+  const tint = (feature: string, value: unknown) => {
+    if (!significant.has(feature) || typeof value !== "number") return undefined;
+    const all = ordered.map(c => c.feature_means[feature]).filter((v): v is number => typeof v === "number");
+    const low = Math.min(...all), high = Math.max(...all);
+    if (high === low) return undefined;
+    return { background: `color-mix(in srgb, var(--desktop) ${Math.round(((value - low) / (high - low)) * 28)}%, transparent)` };
+  };
+
   return (
     <section className="panel">
       <div className="panel-head">
         <h2>{title}</h2>
-        <div className="end"><span className="ask-note">
+        <div className="end"><button type="button" className="btn" onClick={copy}>{copied ? "Copied" : "Copy as CSV"}</button><span className="ask-note">
           {data.session_count.toLocaleString()} visits, {data.k} groups
           {data.silhouette_score != null && `, silhouette ${data.silhouette_score.toFixed(2)}`}
           {nullSilhouette != null && ` (groupless data up to ${nullSilhouette.toFixed(2)})`}
@@ -74,7 +102,7 @@ function Model({ title, data, result, device }: { title: string; data: DeviceAna
               return (
                 <tr key={feature} className={unused ? "unused" : ""} title={unused ? "Not used to form the groups: it didn't vary, or repeats another feature" : undefined}>
                   <td className={significant.has(feature) ? "strong" : ""}>{NAMES[feature] || feature}<small className="muted feature-key">{feature}{UNITS[feature] ? `, ${UNITS[feature]}` : ""}</small></td>
-                  {ordered.map(c => <td key={c.id} className="right num">{typeof c.feature_means[feature] === "number" ? fixed(c.feature_means[feature] as number, feature) : "–"}</td>)}
+                  {ordered.map(c => <td key={c.id} className="right num" style={tint(feature, c.feature_means[feature])}>{typeof c.feature_means[feature] === "number" ? fixed(c.feature_means[feature] as number, feature) : "–"}</td>)}
                   <td className="right num">{test?.effect_size != null ? test.effect_size.toFixed(2) : "–"}</td>
                 </tr>
               );

@@ -22,6 +22,29 @@ function snippetFor(siteKey: string): string {
   return `<script>\n  window.TraceTray = { endpoint: "${origin}/collect", key: "${siteKey}" };\n</script>\n<script src="${origin}/client/tracker.js" defer></script>`;
 }
 
+const BUILDERS: { name: string; steps: string }[] = [
+  { name: "Squarespace", steps: "Settings, Developer Tools, Code Injection. Paste into the Footer box and save. Needs a plan above the cheapest one." },
+  { name: "Wix", steps: "Settings, Custom Code, Add Custom Code. Paste it, then place it in Body - end. The site must be published with a connected domain." },
+  { name: "Webflow", steps: "Site settings, Custom code, Footer code. Paste it and save, then publish. Needs a paid site plan." },
+  { name: "Shopify", steps: "Online Store, Themes, Edit code, then open theme.liquid. Paste it just above the closing body tag and save." },
+  { name: "Ghost", steps: "Settings, Advanced, Code injection. Paste it into Site footer and save." },
+];
+
+function FirstVisitCheck() {
+  const { pages, reloadPages } = useSite();
+  const got = (pages?.length ?? 0) > 0;
+  useEffect(() => {
+    if (got) return;
+    const timer = setInterval(() => { if (document.visibilityState === "visible") reloadPages(); }, 6000);
+    return () => clearInterval(timer);
+  }, [got, reloadPages]);
+  return (
+    <p className={got ? "install-status got" : "install-status"} role="status">
+      {got ? "TraceTray has received a visit from this site." : "Waiting for the first visit. Open your site in another tab and move around for a few seconds, then leave the page."}
+    </p>
+  );
+}
+
 function Snippet() {
   const { site } = useSite();
   const [copied, setCopied] = useState(false);
@@ -40,7 +63,7 @@ function Snippet() {
   }
 
   return (
-    <section className="panel">
+    <section className="panel" id="install">
       <div className="panel-head">
         <h2>Add TraceTray to {site.name}</h2>
         <div className="end"><button type="button" className="btn" onClick={copy}>{copied ? "Copied" : "Copy"}</button></div>
@@ -48,6 +71,14 @@ function Snippet() {
       <div className="panel-body setup-copy">
         <p>Paste these lines just before the closing <code>&lt;/body&gt;</code> tag on every page you want to track.</p>
         <SnippetCode origin={window.location.origin} siteKey={site.key} />
+        <FirstVisitCheck />
+        <details className="builders">
+          <summary>Using a site builder?</summary>
+          <dl>
+            {BUILDERS.map(b => <div key={b.name}><dt>{b.name}</dt><dd>{b.steps}</dd></div>)}
+          </dl>
+          <p className="muted">Menus are renamed now and then, so look for the closest match if one has moved.</p>
+        </details>
         <p>Use this key on this website only. Add another website below to get a separate key.</p>
         <p className="muted">TraceTray records cursor movement, clicks, taps, scrolling and pauses in scrolling. It keeps short labels of the links and buttons people click, and never records keystrokes or what's in form fields.</p>
       </div>
@@ -476,14 +507,22 @@ export default function Setup() {
         <h1 className="section-title">Setup</h1>
         <p className="tab-intro">Add TraceTray to your site, set goals, group similar pages, and manage your websites and plan.</p>
       </div>
+      <nav className="setup-index" aria-label="Setup sections">
+        <a href="#install">Install</a>
+        <a href="#goals">Goals</a>
+        <a href="#page-groups">Pages</a>
+        <a href="#account">Account</a>
+      </nav>
       <Snippet />
       <IgnoreVisits />
       <GoalsPanel />
-      <PageGroupRules />
-      <Websites />
-      <Plan />
-      <Emails />
-      <Export />
+      <div id="page-groups"><PageGroupRules /></div>
+      <div id="account" className="setup-stack">
+        <Websites />
+        <Plan />
+        <Emails />
+        <Export />
+      </div>
       <nav className="site-footer" aria-label="TraceTray">
         <a href="/">TraceTray home</a>
         <a href="/pricing">Pricing</a>

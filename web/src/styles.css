@@ -842,3 +842,19 @@ a.ask-link { text-decoration: none; }
 .example .ribbon { fill: var(--d1); fill-opacity: 0.2; }
 .example .ribbon.out { fill: var(--d-neutral); fill-opacity: 0.25; }
 .example-tag { font-size: 12px; font-weight: 600; color: var(--muted); border: 1px dashed var(--line2, var(--line)); border-radius: 999px; padding: 2px 10px; }
+
+.setup-index { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.setup-index a { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); text-decoration: none; font-size: 14px; }
+.setup-index a:hover { color: var(--ink); border-color: var(--ink-2); }
+.setup-stack { display: grid; gap: 16px; }
+.install-status { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--canvas); color: var(--ink-2); }
+.builders summary { cursor: pointer; color: var(--ink); }
+.builders dl { margin: 10px 0 0; display: grid; gap: 8px; }
+.builders dt { font-weight: 600; color: var(--ink); }
+.builders dd { margin: 0; }
+.visits-filter { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 12px; max-width: 220px; }
+.cell-page a { color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.cell-page a:hover { text-decoration: underline; }
+.details-table th:first-child, .details-table td:first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; }
+.lookups a { background: color-mix(in srgb, var(--d1) 12%, var(--panel)); color: var(--ink-2); border-radius: 999px; padding: 2px 10px; text-decoration: none; }
+.lookups a:hover { color: var(--ink); text-decoration: underline; }

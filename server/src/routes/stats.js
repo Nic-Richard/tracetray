@@ -15,6 +15,7 @@ const { sectionAttention } = require("../lib/sectionAttention");
 const { pageTrace, groupRoutes } = require("../lib/trace");
 const { worthALook } = require("../lib/worthALook");
 const { refreshShots, shotInfo, shotFile } = require("../lib/pageShots");
+const { sourceName } = require("../lib/sources");
 const logger = require("../lib/logger");
 
 const PAGE_LIST_DAYS = 30;
@@ -81,10 +82,14 @@ router.get("/api/sessions/recent", requireAuth(), async (req, res) => {
         const limit    = Math.min(parseInt(req.query.limit) || 20, 100);
         const sessions = await Session.find(
             within({ site_key: siteKey, end_time: { $ne: null } }, await viewFor(account, siteKey)),
-            { session_id:1, start_time:1, end_time:1, page:1, summary:1, device_type:1, _id:0 }
+            { session_id:1, start_time:1, end_time:1, page:1, summary:1, device_type:1, referrer:1, _id:0 }
         ).sort({ start_time: -1 }).limit(limit).lean();
 
-        res.json(sessions);
+        res.json(sessions.map(({ referrer, ...rest }) => {
+            let origin = "";
+            try { origin = new URL(rest.page).origin; } catch { /* page without an origin */ }
+            return { ...rest, source: sourceName(referrer, origin) };
+        }));
     } catch (err) {
         logger.error("sessions error:", err);
         res.status(500).json({ error: "failed to fetch sessions" });
