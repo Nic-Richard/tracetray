@@ -53,6 +53,14 @@ forcing three gave 0.5228. That fixture remains in the report as
 three-group recovery test uses distinct patterns that can be separated in the
 recorded measures. Neither test establishes that visitor intentions are known.
 
+Group names are measured too. Each dataset is clustered again from five random 80% samples, the groups are named
+with the server's naming code, and a resampled group is matched to the full fit's group by the planted group it
+mostly holds. Among separated planted groups a group kept its name 74% of the time (150 comparisons); the misses
+are the two similar groups swapping between neighbouring names such as "Click-happy scrollers" and "Fast clickers",
+and a resample occasionally splitting one group in two. Overlapping personas, which settle on two groups, kept
+their names 100% of the time (100 comparisons). Both are diagnostics with no pass mark. Production runs keep a
+group's earlier name when the tracker matches it to a group from the previous run.
+
 ## Reading the report
 
 `results.json` records observed false-finding and false-group rates, recovery
@@ -67,5 +75,6 @@ Full run on Dec 17, 2026:
 | Separated planted groups | ARI 1.0 in 10/10 datasets |
 | No-group and gradual data | No reliable groups in 10/10 datasets each |
 | Independent and overlapping tracking | 0 false new groups and 0 wrong matches out of 30 groups each |
+| Same name after resampling | 74% of planted groups, 100% of overlapping-persona groups (diagnostic) |
 | Changing the fill seed | Mean ARI 0.9501; mean switched share 1.26%, at most 2.13%; mean 5.49% among visits with missing measures |
 | Overlapping personas | Mean ARI 0.6296 with the chosen count, 0.5293 when forced to three |

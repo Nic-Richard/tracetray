@@ -43,6 +43,56 @@ def switch_rate(first, second):
     return changed
 
 
+def named_run(frame, labels, truth):
+    """What the server's naming reads for one fit: raw group means, standardised centres, spread and effect sizes."""
+    measures = analyze.engineer_desktop_features(frame)
+    features = analyze.DESKTOP_ENGINEERED_FEATURES
+    X, used, transformed = analyze.clustering_matrix(measures, features)
+    frame_out = measures[used].copy()
+    frame_out["cluster_km"] = labels
+    kruskal = analyze.run_kruskal_wallis(frame_out, labels, used)
+    clusters = []
+    for group in sorted(set(labels)):
+        mask = labels == group
+        clusters.append({"id": int(group), "n": int(mask.sum()), "label": "", "goal_hits": {}, "top_clicks": [],
+            "feature_means": frame_out.loc[mask, used].mean().round(4).to_dict(),
+            "centre": dict(zip(used, transformed[mask].mean(axis=0).tolist())),
+            "truth": int(np.bincount(truth[mask]).argmax())})
+    return {"session_count": int(len(frame)), "structure": "clear", "clusters": clusters,
+            "kruskal_wallis": json.loads(kruskal.to_json(orient="records")), "spread": dict(zip(used, transformed.std(axis=0).tolist()))}
+
+
+def name_stability(seeds, n, resamples):
+    """How often a group keeps its name when the same visits are clustered again from a random 80% of them. A group in a
+    resample is matched to the full fit by the planted group it mostly holds."""
+    runs, owners = [], []
+    for seed in range(seeds):
+        for kind, (frame, truth) in (("three planted groups", planted_visits(seed + 1000, n, scroll_only=0.15)),
+                                     ("overlapping personas", desktop_visits(np.random.default_rng(seed + 1000), n, scroll_only=0.15))):
+            full = cluster_frame(frame, truth)
+            runs.append(named_run(frame, full["labels"], truth)); owners.append((kind, seed, "full"))
+            rng = np.random.default_rng(seed)
+            for _ in range(resamples):
+                pick = np.sort(rng.choice(len(frame), size=int(len(frame) * 0.8), replace=False))
+                part = frame.iloc[pick].reset_index(drop=True)
+                labels = cluster_frame(part, truth[pick])["labels"]
+                runs.append(named_run(part, labels, truth[pick])); owners.append((kind, seed, "part"))
+    out = subprocess.run(["node", str(Path(__file__).with_name("names.cjs"))], input=json.dumps(analyze.json_safe(runs), allow_nan=False), text=True, capture_output=True, check=True)
+    names = json.loads(out.stdout)
+    kept = {}
+    reference = {}
+    for run, (kind, seed, role), named in zip(runs, owners, names):
+        by_truth = {c["truth"]: named[str(c["id"])] for c in run["clusters"]}
+        if role == "full":
+            reference[(kind, seed)] = by_truth
+        else:
+            for truth_group, name in by_truth.items():
+                if truth_group in reference[(kind, seed)]:
+                    kept.setdefault(kind, []).append(name == reference[(kind, seed)][truth_group])
+    return {kind: {"diagnostic_only": True, "datasets": seeds, "resamples_each": resamples, "groups_compared": len(values), "same_name_rate": round(float(np.mean(values)), 4)}
+            for kind, values in kept.items()}
+
+
 def groups_case(seeds, n, fill_seeds):
     aris, no_groups, continuous, switches, missing_switches, fill_aris = [], [], [], [], [], []
     overlapping_personas, forced_personas = [], []
@@ -117,6 +167,8 @@ def main():
         parser.error("seed counts must be positive")
     n = 400 if args.fast else 800
     results = groups_case(seeds, n, 2 if args.fast else 5)
+    for kind, case in name_stability(seeds, n, 3 if args.fast else 5).items():
+        results[f"name_stability_{kind.replace(' ', '_')}"] = case
     report = {"mode": "fast" if args.fast else "full", "visits_per_dataset": n,
         "versions": {"python": platform.python_version(), "numpy": np.__version__, "sklearn": sklearn.__version__},
         "passed": all(case.get("passed", True) for case in results.values()), "cases": results}

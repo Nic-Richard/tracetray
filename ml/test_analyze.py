@@ -220,5 +220,47 @@ class FieldTest(unittest.TestCase):
         self.assertIsNone(field.build(rng.normal(size=(2, 3)), np.zeros(2, dtype=int), [0.1, 0.2], None, ["a", "b"], [1, 2]))
 
 
+def daily_visits(rng, days=84, per_day=35, share=lambda d: 0.3, spikes=()):
+    """Visits spread over days with a group-1 share and a behaviour value per day; spikes are (day, visits, value)."""
+    day_ms = 24 * 60 * 60 * 1000
+    now = 100 * group_shifts.WEEK_MS
+    start, labels, values = [], [], []
+    for d in range(days):
+        n = int(rng.poisson(per_day))
+        start += list(now - d * day_ms - rng.integers(0, day_ms, size=n))
+        labels += list((rng.random(n) < share(d)).astype(int))
+        values += list(rng.normal(2, 0.3, size=n))
+    for d, n, value in spikes:
+        start += list(now - d * day_ms - rng.integers(0, day_ms, size=n))
+        labels += [0] * n
+        values += list(rng.normal(value, 0.3, size=n))
+    return now, np.array(start), np.array(labels), np.array(values).reshape(-1, 1)
+
+
+class DayLevelShiftTest(unittest.TestCase):
+    def test_days_that_swing_on_their_own_are_not_a_shift(self):
+        claims = 0
+        for seed in range(30):
+            rng = np.random.default_rng(seed)
+            swing = {d: float(np.clip(0.3 + rng.normal(0, 0.09), 0.05, 0.9)) for d in range(84)}
+            now, start, labels, values = daily_visits(rng, share=lambda d: swing[d])
+            found = group_shifts.shifts(start, labels, values, ["click_rate"], now)
+            claims += any(g["event"] for g in found["groups"].values())
+        self.assertLessEqual(claims, 3)
+
+    def test_a_campaign_day_is_not_a_change_in_how_the_group_behaves(self):
+        rng = np.random.default_rng(8)
+        now, start, labels, values = daily_visits(rng, spikes=[(d, 250, 1.2) for d in (3, 9)])
+        drift = group_shifts.shifts(start, labels, values, ["dwell_before_click"], now)["groups"]["0"]["drift"]
+        self.assertEqual(drift, [])
+
+    def test_a_steady_move_in_behaviour_still_shows(self):
+        rng = np.random.default_rng(9)
+        now, start, labels, values = daily_visits(rng)
+        values[start > now - 28 * 24 * 60 * 60 * 1000] *= 0.6
+        drift = group_shifts.shifts(start, labels, values, ["dwell_before_click"], now)["groups"]["0"]["drift"]
+        self.assertEqual(drift[0]["feature"], "dwell_before_click")
+
+
 if __name__ == "__main__":
     unittest.main()

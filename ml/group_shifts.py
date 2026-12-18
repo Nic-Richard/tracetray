@@ -3,7 +3,7 @@ which would make groups "change" whenever k-means landed differently.
 
 Shares use Wilson intervals; share changes a two-proportion test at every split (Bonferroni over splits), with
 further changes found by binary segmentation and a shift kept only if it also holds among each group's clearer half
-of visits; drift Mann-Whitney U, across the group's change when it has one; each family is
+of visits and when each day counts once; drift Mann-Whitney U, across the group's change when it has one, and kept only if the daily medians agree; each family is
 corrected with Benjamini-Hochberg. The map projects the standardized clustering
 matrix onto two principal components with one scale for both axes; a group's centre moves only when its drift held.
 """
@@ -34,6 +34,15 @@ MIN_PERIOD_HITS = 5
 SEGMENT_P = 0.05
 # A source is named as the driver when its traffic change accounts for at least this much of the group's change.
 DRIVER_SHARE = 0.4
+# Visits on one day aren't independent (the same people return, campaigns land on a day), so a claim must also hold
+# with each day counted once: enough days on each side, each with enough visits, and a permutation test over the days
+# (corrected for the splits tried when the split was chosen from the data).
+DAY_MS = 24 * 60 * 60 * 1000
+DAY_MIN_DAYS = 7
+SHARE_DAY_VISITS = 5
+DRIFT_DAY_VISITS = 3
+DAY_ROUNDS = 2000
+DAY_P = 0.05
 
 
 def wilson(k, n, z=1.96):
@@ -107,6 +116,52 @@ def core_visits(X, labels):
         mine = labels == cid
         core[mine] = ratio[mine] <= np.median(ratio[mine])
     return core
+
+
+def day_permutation_p(before, after, rounds=DAY_ROUNDS):
+    before, after = np.asarray(before, float), np.asarray(after, float)
+    both = np.concatenate([before, after])
+    observed = abs(after.mean() - before.mean())
+    rng = np.random.default_rng(RANDOM_SEED)
+    extreme = 0
+    for _ in range(rounds):
+        rng.shuffle(both)
+        if abs(both[len(before):].mean() - both[:len(before)].mean()) >= observed - 1e-12:
+            extreme += 1
+    return (extreme + 1) / (rounds + 1)
+
+
+def days_hold(day_age, before_mask, after_mask, value_of, min_visits, rising, tries=1):
+    """Whether a change shows with each day counted once. `value_of(on_day)` gives that day's figure, or None when it
+    has fewer than min_visits visits to go on."""
+    sides = ([], [])
+    for day in np.unique(day_age[before_mask | after_mask]):
+        on_day = day_age == day
+        side = 1 if (on_day & after_mask).any() else 0
+        value = value_of(on_day)
+        if value is not None:
+            sides[side].append(value)
+    if len(sides[0]) < DAY_MIN_DAYS or len(sides[1]) < DAY_MIN_DAYS:
+        return False
+    diff = np.mean(sides[1]) - np.mean(sides[0])
+    return diff * (1 if rising else -1) > 0 and day_permutation_p(*sides) * tries <= DAY_P
+
+
+def share_holds_by_day(day_age, index, split, labels, cid, rising, tries):
+    after = index >= split
+    mine = labels == cid
+    def share(on_day):
+        n = int(on_day.sum())
+        return float((on_day & mine).sum()) / n if n >= SHARE_DAY_VISITS else None
+    return days_hold(day_age, ~after, after, share, SHARE_DAY_VISITS, rising, tries)
+
+
+def feature_holds_by_day(day_age, early, recent, values, j, rising):
+    def median(on_day):
+        v = values[on_day & (early | recent), j]
+        v = v[~np.isnan(v)]
+        return float(np.median(v)) if len(v) >= DRIFT_DAY_VISITS else None
+    return days_hold(day_age, early, recent, median, DRIFT_DAY_VISITS, rising)
 
 
 def bh(pvalues):
@@ -283,6 +338,7 @@ def shifts(start_ms, labels, values, features, now_ms, X=None, reached=None, sou
     index, bins, weeks = time_bins(start_ms, now_ms)
     if index is None:
         return None
+    day_age = ((now_ms - start_ms) // DAY_MS).astype(int)
     groups, trend_p, counts_of = {}, [], {}
     ids = sorted(set(int(l) for l in labels))
     core = core_visits(X, labels) if X is not None and len(ids) > 1 else None
@@ -329,7 +385,8 @@ def shifts(start_ms, labels, values, features, now_ms, X=None, reached=None, sou
             splits[cid] = min(last + 1, len(bins) - 1)
             g["since"] = bins[splits[cid]]["from"]
         del g["lo_hi"]
-        if core is not None and cid in splits and not holds_in_core(core, labels, index, splits[cid], cid, g["to"] > g["from"]):
+        if cid in splits and not (share_holds_by_day(day_age, index, splits[cid], labels, cid, g["to"] > g["from"], max(1, len(bins) - 3))
+                                  and (core is None or holds_in_core(core, labels, index, splits[cid], cid, g["to"] > g["from"]))):
             g["event"] = None
             g.pop("since", None)
             del splits[cid]
@@ -348,6 +405,8 @@ def shifts(start_ms, labels, values, features, now_ms, X=None, reached=None, sou
         # Across the group's change when it has one, so a shift and a change in behaviour line up in time.
         early, recent = (index < splits[cid], index >= splits[cid]) if cid in splits else (early_cut, recent_cut)
         for row in drift(values, mine & early, mine & recent, features):
+            row["rising"] = row["change"] > 0
+            row["_j"] = features.index(row["feature"])
             if cid in splits:
                 row["since"] = bins[splits[cid]]["from"]
             drift_rows.append((cid, row))
@@ -355,8 +414,10 @@ def shifts(start_ms, labels, values, features, now_ms, X=None, reached=None, sou
     for cid in ids:
         groups[cid]["drift"] = []
     for i, (cid, row) in enumerate(drift_rows):
-        if i in passed and abs(row["change"]) >= MIN_DRIFT:
-            groups[cid]["drift"].append({k: v for k, v in row.items() if k != "p"})
+        mine = labels == cid
+        early, recent = (index < splits[cid], index >= splits[cid]) if cid in splits else (early_cut, recent_cut)
+        if i in passed and abs(row["change"]) >= MIN_DRIFT and feature_holds_by_day(day_age, mine & early, mine & recent, values, row["_j"], row["rising"]):
+            groups[cid]["drift"].append({k: v for k, v in row.items() if k not in ("p", "_j", "rising")})
     for cid in ids:
         groups[cid]["drift"] = sorted(groups[cid]["drift"], key=lambda r: -abs(r["change"]))[:2]
         groups[cid]["p"] = round(groups[cid]["p"], 6)

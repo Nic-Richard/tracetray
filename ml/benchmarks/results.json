@@ -103,6 +103,20 @@
         "mean": 0.0549,
         "max": 0.0936
       }
+    },
+    "name_stability_three_planted_groups": {
+      "diagnostic_only": true,
+      "datasets": 10,
+      "resamples_each": 5,
+      "groups_compared": 150,
+      "same_name_rate": 0.74
+    },
+    "name_stability_overlapping_personas": {
+      "diagnostic_only": true,
+      "datasets": 10,
+      "resamples_each": 5,
+      "groups_compared": 100,
+      "same_name_rate": 1.0
     }
   }
 }
