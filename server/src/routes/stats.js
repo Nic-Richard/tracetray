@@ -3,7 +3,7 @@ const router = express.Router();
 const { getAuth } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
 const { Account, Session, AnalysisResult, PageDay, PageShot } = require("../db/models");
-const { getSessionCounts, latestAnalysis, latestVisitData, getTimeseries, getUxTrends, getPages, getPagesDaily, getJourney } = require("../lib/siteData");
+const { getSessionCounts, latestAnalysis, latestVisitData, getTimeseries, getUxTrends, getPages, getPagesDaily, getJourney, getFlow } = require("../lib/siteData");
 const { groupSizes } = require("../lib/pageDays");
 const { resolveSiteKey } = require("../lib/siteAccount");
 const { lockedPages } = require("../lib/limits");
@@ -13,6 +13,7 @@ const { refuseDemo } = require("../lib/demo");
 const { computeAttentionProfile } = require("../lib/attentionProfile");
 const { sectionAttention } = require("../lib/sectionAttention");
 const { pageTrace, groupRoutes } = require("../lib/trace");
+const { worthALook } = require("../lib/worthALook");
 const { refreshShots, shotInfo, shotFile } = require("../lib/pageShots");
 const logger = require("../lib/logger");
 
@@ -174,6 +175,9 @@ router.post("/api/pages/reset", requireAuth(), async (req, res) => {
     }
 });
 
+const FLOW_MAX_DAYS = 120;
+const dayOf = value => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ? value : null);
+
 router.get("/api/journey", requireAuth(), async (req, res) => {
     try {
         const account = await Account.findOne({ clerk_user_id: getAuth(req).userId }).lean();
@@ -186,6 +190,39 @@ router.get("/api/journey", requireAuth(), async (req, res) => {
     } catch (err) {
         logger.error("journey error:", err);
         res.status(500).json({ error: "failed to fetch journey data" });
+    }
+});
+
+router.get("/api/flow", requireAuth(), async (req, res) => {
+    try {
+        const account = await Account.findOne({ clerk_user_id: getAuth(req).userId }).lean();
+        if (!account) return res.status(404).json({ error: "account not found" });
+
+        const siteKey = resolveSiteKey(req, account);
+        if (!siteKey) return res.status(403).json({ error: "website not available" });
+
+        const from = dayOf(req.query.from), to = dayOf(req.query.to);
+        if (!from || !to || to < from || (Date.parse(to) - Date.parse(from)) / 86400000 >= FLOW_MAX_DAYS) return res.status(400).json({ error: "choose dates up to four months apart" });
+        const device = req.query.device === "desktop" || req.query.device === "mobile" ? req.query.device : null;
+        res.json(await getFlow(siteKey, { from, to, device, view: await viewFor(account, siteKey) }));
+    } catch (err) {
+        logger.error("flow error:", err);
+        res.status(500).json({ error: "failed to fetch the flow" });
+    }
+});
+
+router.get("/api/worth-a-look", requireAuth(), async (req, res) => {
+    try {
+        const account = await Account.findOne({ clerk_user_id: getAuth(req).userId }).lean();
+        if (!account) return res.status(404).json({ error: "account not found" });
+
+        const siteKey = resolveSiteKey(req, account);
+        if (!siteKey) return res.status(403).json({ error: "website not available" });
+
+        res.json({ findings: await worthALook(siteKey, await viewFor(account, siteKey)) });
+    } catch (err) {
+        logger.error("worth a look error:", err);
+        res.status(500).json({ error: "failed to fetch findings" });
     }
 });
 

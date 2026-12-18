@@ -15,6 +15,7 @@ import ScreenBoundary from "./components/ScreenBoundary";
 import PageView from "./sections/PageView";
 import Ask from "./sections/Ask";
 import Journeys from "./sections/Journeys";
+import SiteView from "./sections/SiteView";
 import Sessions from "./sections/Sessions";
 
 const Setup = lazy(() => import("./sections/Setup"));
@@ -84,13 +85,14 @@ function Shell() {
         )}
         <ScreenBoundary name={`${siteKey}:${page}:${pathname}`}>
         <Routes>
-          <Route path="/" element={<Navigate to={{ pathname: "/pages", search: window.location.search }} replace />} />
+          <Route path="/" element={<Navigate to={{ pathname: "/site", search: window.location.search }} replace />} />
+          <Route path="/site" element={<SiteView />} />
           <Route path="/pages/:tab?" element={<PageView onPickPage={() => setSheetOpen(true)} onJump={() => setJumping(true)} />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/journeys" element={<Journeys />} />
           <Route path="/sessions" element={<Sessions />} />
           <Route path="/setup" element={<Suspense fallback={<p className="loading">Loading…</p>}><Setup /></Suspense>} />
-          <Route path="*" element={<Navigate to="/pages" replace />} />
+          <Route path="*" element={<Navigate to="/site" replace />} />
         </Routes>
         </ScreenBoundary>
       </main>

@@ -8,6 +8,7 @@ import SiteMenu from "./SiteMenu";
 import { useSite } from "../state/site";
 
 const SECTIONS = [
+  { to: "/site", icon: "overview", label: "All pages", short: "Site" },
   { to: "/pages", icon: "pages", label: "Pages" },
   { to: "/ask", icon: "ask", label: "Ask" },
   { to: "/journeys", icon: "journeys", label: "Journeys" },

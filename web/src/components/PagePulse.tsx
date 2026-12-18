@@ -18,12 +18,12 @@ function Share({ part, whole }: { part: number; whole: number }) {
 }
 
 export default function PagePulse({ page, timeseries, error, goal, result }: {
-  page: string; timeseries: Timeseries | null; error: string; goal?: GoalRate; result: AnalysisResult | null;
+  page: string | null; timeseries: Timeseries | null; error: string; goal?: GoalRate; result: AnalysisResult | null;
 }) {
   const api = useApi();
   const { siteKey } = useSite();
   const { days, from, to, label, device, choose } = useSelection();
-  const changes = useLoad(() => api.pageChanges(siteKey, page), [api, siteKey, page]);
+  const changes = useLoad(() => (page ? api.pageChanges(siteKey, page) : null), [api, siteKey, page]);
 
   if (!timeseries) return <section className="panel pulse waiting"><p className="empty">{error ? `Visits by day didn't load: ${error}` : "Loading visits…"}</p></section>;
 

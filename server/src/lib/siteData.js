@@ -286,6 +286,58 @@ async function getJourney(siteKey, { days = 30, now = Date.now() } = {}) {
     };
 }
 
+const FLOW_STEPS = 5;
+const FLOW_PAGES = 8;
+const FLOW_ROUTES = 400;
+
+// Pages beyond the busiest few fold into "Other" so the flow stays readable.
+function flowTally() {
+    const routes = new Map(), through = new Map();
+    let total = 0;
+    return {
+        add(pages) {
+            const steps = pages.slice(0, FLOW_STEPS);
+            const key = JSON.stringify(steps);
+            if (!routes.has(key) && routes.size >= MAX_TALLY_KEYS) return;
+            routes.set(key, (routes.get(key) || 0) + 1);
+            for (const page of new Set(steps)) through.set(page, (through.get(page) || 0) + 1);
+            total++;
+        },
+        result() {
+            const kept = new Set([...through].sort((a, b) => b[1] - a[1]).slice(0, FLOW_PAGES).map(([page]) => page));
+            const folded = new Map();
+            for (const [key, n] of routes) {
+                const folds = JSON.stringify(JSON.parse(key).map(page => (kept.has(page) ? page : null)));
+                folded.set(folds, (folded.get(folds) || 0) + n);
+            }
+            const shown = [...folded].sort((a, b) => b[1] - a[1]).slice(0, FLOW_ROUTES);
+            return {
+                total,
+                covered: shown.reduce((sum, [, n]) => sum + n, 0),
+                routes: shown.map(([key, n]) => ({ steps: JSON.parse(key), n }))
+            };
+        }
+    };
+}
+
+async function getFlow(siteKey, { from, to, device = null, view = null } = {}) {
+    const start = Date.parse(`${from}T00:00:00Z`), end = Date.parse(`${to}T00:00:00Z`) + DAY_MS;
+    const cursor = Session.find(
+        within({ site_key: siteKey, end_time: { $ne: null }, visitor_id: { $ne: null }, page: { $ne: null }, ...(device ? { device_type: device } : {}), start_time: { $gte: start, $lt: end } }, countsOnly(view)),
+        { visitor_id: 1, page: 1, start_time: 1, end_time: 1, _id: 0 }
+    ).sort({ visitor_id: 1, start_time: 1 }).lean().cursor();
+
+    const tally = flowTally();
+    let visitor = null, visits = [];
+    const flush = () => { for (const j of splitJourneys(visits)) tally.add(j); };
+    for await (const s of cursor) {
+        if (s.visitor_id !== visitor) { flush(); visitor = s.visitor_id; visits = []; }
+        visits.push(s);
+    }
+    flush();
+    return { from, to, device, ...tally.result() };
+}
+
 function referrerHost(referrer, ownHost = null) {
     if (!referrer) return "direct";
     try {
@@ -321,6 +373,8 @@ module.exports = {
     getPages,
     getPagesDaily,
     getJourney,
+    getFlow,
+    flowTally,
     getReferrers,
     referrerHost
 };

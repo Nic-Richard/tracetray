@@ -444,6 +444,27 @@ export interface Journey {
   top_paths: { path: string; count: number }[];
 }
 
+export interface Finding {
+  kind: "dead" | "pattern";
+  page: string;
+  headline: string;
+  detail: string;
+  /** Which tab of the page shows it. */
+  tab: "attention" | "visitors";
+  /** A share from 0 to 1, drawn as the ring. */
+  figure: number;
+}
+
+/** Journeys as routes of up to five steps. A null step is a page folded into "Other"; a route shorter than five ended there. */
+export interface SiteFlow {
+  from: string;
+  to: string;
+  device: Device | null;
+  total: number;
+  covered: number;
+  routes: { steps: (string | null)[]; n: number }[];
+}
+
 export interface ZoneBreakdown {
   top: number;
   middle: number;

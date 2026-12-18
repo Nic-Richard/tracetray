@@ -1,4 +1,5 @@
 const PATHS: Record<string, string> = {
+  overview: "M4 20V11M10 20V4M16 20v-7M22 20H2",
   pages: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   ask: "M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z",
   journeys: "M13 17l5-5-5-5M6 17l5-5-5-5",

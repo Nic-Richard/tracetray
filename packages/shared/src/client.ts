@@ -1,5 +1,5 @@
 import type {
-  Account, AccountDeletionStatus, AnalysisPermit, AnalysisRun, AskAnswer, AskTurn, AttentionProfile, BugCategory, ChangeComparison, Config, Device, EmailList, EmailPrefs, ClickSeen, FormSeen, Goal, GoalInput, GoalList, PathFunnel, GoalRates, GoalTrend, GroupMembers, GroupRoutes, Journey, MemberSort, PageChange, PageGroups, PageSummary, RecentSession, Site, SiteDeleted,
+  Account, AccountDeletionStatus, AnalysisPermit, AnalysisRun, AskAnswer, AskTurn, AttentionProfile, BugCategory, ChangeComparison, Config, Device, EmailList, EmailPrefs, ClickSeen, FormSeen, Finding, Goal, GoalInput, GoalList, PathFunnel, GoalRates, GoalTrend, GroupMembers, GroupRoutes, Journey, SiteFlow, MemberSort, PageChange, PageGroups, PageSummary, RecentSession, Site, SiteDeleted,
   SitesResponse, Stats, Timeseries, Trace, UsageResponse, UxTrends, VisitorField, Win, FindingReference, ChangeFinding
 } from "./types";
 import type { GroupShifts } from "./shifts";
@@ -90,6 +90,8 @@ export function createApi({ baseUrl = "", getToken }: ApiOptions) {
     compare: (siteKey: string, page: string, day: string, change?: string) => request<ChangeComparison>("GET", "/api/compare", { siteKey, query: { page, day, change } }),
     recentSessions: (siteKey: string, limit = 50) => request<RecentSession[]>("GET", "/api/sessions/recent", { siteKey, query: { limit } }),
     journey: (siteKey: string) => request<Journey>("GET", "/api/journey", { siteKey }),
+    worthALook: (siteKey: string) => request<{ findings: Finding[] }>("GET", "/api/worth-a-look", { siteKey }),
+    flow: (siteKey: string, from: string, to: string, device: Device | null) => request<SiteFlow>("GET", "/api/flow", { siteKey, query: { from, to, device } }),
     attention: (siteKey: string, page?: string | null) => request<AttentionProfile>("GET", "/api/attention-profile", { siteKey, query: { page } }),
     trace: (siteKey: string, page: string, device: Device, group?: number | null) => request<{ trace: Trace | null }>("GET", "/api/trace", { siteKey, query: { page, device, group } }),
     visitorField: (siteKey: string, page: string, device: Device) => request<VisitorField>("GET", "/api/visitor-field", { siteKey, query: { page, device } }),
