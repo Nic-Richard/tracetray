@@ -1,5 +1,5 @@
 import type React from "react";
-import { countOf, goalDrivers, whatPeopleDid, pagePath, percent, visitorIntro, type AnalysisResult, type VisitorField as VisitorFieldData } from "@tracetray/shared";
+import { countOf, goalDrivers, pagePath, percent, smallSampleNote, visitCount, visitorIntro, whatPeopleDid, type AnalysisResult, type VisitorField as VisitorFieldData } from "@tracetray/shared";
 import { alikeNote, deviceAnalysis, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import TraitBars from "../components/TraitBars";
@@ -35,12 +35,14 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
   const inactive = inactiveVisits(result, device);
   const drivers = goalDrivers(result, device);
   const patterns = source?.goal_patterns?.patterns ?? null;
+  const sampleNote = smallSampleNote(visitCount(result, device), device);
   const picked = types.some(type => type.id === group);
 
   return (
     <div className="content">
       <div className="tab-intro">
         <p>{visitorIntro(result, device, types.length)}</p>
+        {sampleNote && <p className="sample-note">{sampleNote}</p>}
       </div>
       <div className="visitor-split">
         <FieldPanel loaded={loaded} grouped={types.length > 0 && !alike} focus={focus} noun={`${device} visits`}
@@ -87,7 +89,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
           </section>
         )}
       </div>
-      {alike && loaded.data?.field && (() => {
+      {(alike || sampleNote) && loaded.data?.field && (() => {
         const did = whatPeopleDid(loaded.data.field, loaded.data.sections, inactive?.count ?? 0);
         return did && (
           <section className="panel">

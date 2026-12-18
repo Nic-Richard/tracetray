@@ -1,4 +1,4 @@
-import type { AnalysisResult } from "@tracetray/shared";
+import { smallSampleNote, type AnalysisResult } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSelection } from "../state/selection";
 import { visitorTypes } from "../lib/analysis";
@@ -27,6 +27,7 @@ export default function AttentionTab({ page, result }: { page: string; result: A
   const data = profile.data;
   const trace = pictured ? traced.data?.trace : null;
   const name = visitorTypes(result, device).find(type => type.id === group)?.headline || "This group";
+  const sampleNote = trace ? smallSampleNote(trace.all.visits, device) : null;
   const waiting = pictured && !traced.data && !traced.error;
 
   return (
@@ -39,6 +40,7 @@ export default function AttentionTab({ page, result }: { page: string; result: A
           <button type="button" className="link-button" onClick={() => setGroup(null)}>Show everyone</button>
         </p>
       )}
+      {sampleNote && <p className="sample-note">{sampleNote}</p>}
       {pictured && traced.error && <p className="page-status error" role="status" style={{ padding: 0 }}>The chart of how people move down this page didn't load: {traced.error}. <button type="button" className="link-button" onClick={traced.reload}>Try again</button></p>}
       {pictured && shot.error && <p className="page-status error" role="status" style={{ padding: 0 }}>The page picture didn't load: {shot.error}. The numbers below don't depend on it.</p>}
       {waiting ? <section className="panel trace-waiting"><p className="empty">Tracing visits down the page…</p></section>

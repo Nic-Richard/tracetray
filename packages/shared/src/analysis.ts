@@ -282,3 +282,11 @@ export function whatPeopleDid(field: NonNullable<VisitorField["field"]>, section
     rows: (Object.keys(labels) as (keyof typeof labels)[]).map(key => ({ key, label: labels[key], share: counts[key] / total }))
   };
 }
+
+/** Below this many visits, suggestions and goal patterns are held back; describing how people moved still works. */
+export const SMALL_SAMPLE_VISITS = 100;
+
+export function smallSampleNote(visits: number, device: Device): string | null {
+  if (!(visits > 0) || visits >= SMALL_SAMPLE_VISITS) return null;
+  return `This is ${visits.toLocaleString()} ${device} ${visits === 1 ? "visit" : "visits"}. That's enough to describe how people moved, but not to say what changes it, so suggestions and goal patterns wait for about ${SMALL_SAMPLE_VISITS}. Groups and routes can shift as more visits arrive.`;
+}

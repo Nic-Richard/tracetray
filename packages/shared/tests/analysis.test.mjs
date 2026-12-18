@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alikeNote, analysisAdvice, analysisPeriod, analysisScope, findingScope, deviceGoal, goalDrivers, groupCountNote, inactiveVisits, traitRows, visitCount, visitorIntro, visitorTypes, whatPeopleDid } from "../src/analysis.ts";
+import { alikeNote, analysisAdvice, analysisPeriod, analysisScope, findingScope, deviceGoal, goalDrivers, groupCountNote, inactiveVisits, traitRows, visitCount, visitorIntro, visitorTypes, whatPeopleDid, smallSampleNote } from "../src/analysis.ts";
 import { groupColorSlots } from "../src/palette.ts";
 
 function fixture() {
@@ -172,4 +172,11 @@ test("what people did counts each visit once, under the last thing it did", () =
   assert.equal(did.noLayout, false);
   assert.equal(whatPeopleDid(field, [], 0).noLayout, true);
   assert.equal(whatPeopleDid({ ...field, dots: [] }, sections, 0), null);
+});
+
+test("a small sample is named with its size, and a big one says nothing", () => {
+  assert.match(smallSampleNote(40, "desktop"), /^This is 40 desktop visits\./);
+  assert.match(smallSampleNote(1, "mobile"), /1 mobile visit\./);
+  assert.equal(smallSampleNote(100, "desktop"), null);
+  assert.equal(smallSampleNote(0, "desktop"), null);
 });
