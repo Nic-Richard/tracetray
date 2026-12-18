@@ -95,6 +95,7 @@ function planView(page, layout, t, clearGuide) {
             steps.push({ read: [s.top, s.bottom], secs: 4 + 10 * t.patience * rand() });
             const links = elements.filter(e => e.top >= s.top && e.top < s.bottom && e.href);
             if (links.length && chance(0.6)) steps.push({ click: pick(links) });
+            else if (chance(0.15 + 0.35 * t.intent)) steps.push({ click: find(layout, "Shop hiking packs") });
         }
         return { steps, height, bought: false };
     }
