@@ -268,7 +268,7 @@ export default function TraceView({ trace, data, device, src, pictureFailed }: {
             </table>
           </div>
           <div className="panel-body trace-foot">
-            {chance && <p className="trace-note">The last column follows the playhead. Of the visits with that section mid-screen and short of the goal, it's the share that went on to reach it. It goes with the goal and doesn't show cause.</p>}
+            {chance && <p className="trace-note">The last column follows the playhead: of visits with that section mid-screen and short of the goal, the share that went on to reach it. It doesn't show cause.</p>}
             <p className="trace-note">On screen is the typical time in view for visits that got that far. Came back counts visits that scrolled away and returned. Dots on the picture show the share of visits that clicked there, and red ones don't do anything.</p>
             <p className="trace-note">These section numbers come from {parts.visits.toLocaleString()} visits. The {device === "desktop" ? "cursor" : "reading pause"} shading has its own sample, which only takes visits with that measure:</p>
             <SampleScope data={data} device={device} />

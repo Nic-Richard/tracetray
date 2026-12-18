@@ -130,7 +130,7 @@ export default function GroupShiftsView({ shifts, device: asked }: { shifts: Gro
         {current.map?.frames.length === current.bins.length && <GroupMap key={device} shifts={current} map={current.map} hues={hues} device={device} arrows={arrows} changes={shifts.changes} />}
         {lines.length
           ? <ul className="shift-lines">{lines.map(line => <li key={line}>{line}</li>)}</ul>
-          : <p className="muted">No real changes: shares and behaviour stayed within normal variation.</p>}
+          : <p className="muted">No real changes in shares or behaviour.</p>}
         {early.length > 0 && (
           <>
             <h3>Early signs</h3>

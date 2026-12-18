@@ -61,7 +61,7 @@ function GroupingNudge({ page }: { page: string }) {
     <div className="nudge">
       <div>
         <b>This page could be part of a group</b>
-        <p>{match.pages.toLocaleString()} pages follow the pattern <code>{match.pattern}</code>. Grouping them gives you one view of all of them, with enough visits to sort into visitor groups sooner.</p>
+        <p>{match.pages.toLocaleString()} pages follow the pattern <code>{match.pattern}</code>. Grouping them gives one view with enough visits to sort into visitor groups sooner.</p>
       </div>
       <Link className="btn" to={{ pathname: "/setup", search }}>Review the suggestion</Link>
       <button type="button" className="nudge-close" aria-label="Hide this suggestion until your next visit" onClick={() => { writeSession(dismissKey, "1"); setDismissed(true); }}>
