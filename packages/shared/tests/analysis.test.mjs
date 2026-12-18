@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alikeNote, analysisAdvice, analysisPeriod, analysisScope, findingScope, deviceGoal, goalDrivers, groupCountNote, inactiveVisits, traitRows, visitCount, visitorIntro, visitorTypes, whatPeopleDid, smallSampleNote } from "../src/analysis.ts";
+import { alikeNote, analysisAdvice, analysisPeriod, analysisScope, findingScope, deviceGoal, goalDrivers, groupCountNote, inactiveVisits, traitRows, visitCount, visitorIntro, visitorTypes, whatPeopleDid, smallSampleNote, earlySignLines } from "../src/analysis.ts";
 import { groupColorSlots } from "../src/palette.ts";
 
 function fixture() {
@@ -179,4 +179,16 @@ test("a small sample is named with its size, and a big one says nothing", () => 
   assert.match(smallSampleNote(1, "mobile"), /1 mobile visit\./);
   assert.equal(smallSampleNote(100, "desktop"), null);
   assert.equal(smallSampleNote(0, "desktop"), null);
+});
+
+test("an early sign says how often chance does that and what would settle it", () => {
+  const found = { goal: "Added to cart", visits: 150, reached: 60, patterns: [], early: [
+    { fact: "Clicked “Size guide”", with: { visits: 40, reached: 20 }, without: { visits: 110, reached: 40 }, chance_in: 8, needs: 550 },
+    { fact: "Came from Google", with: { visits: 30, reached: 6 }, without: { visits: 120, reached: 54 }, chance_in: 5, needs: null }
+  ] };
+  const result = { goal_patterns: found, session_count: 150, clusters: [] };
+  const [first, second] = earlySignLines(result, "desktop");
+  assert.match(first, /20 of 40 went on to reach Added to cart, against 40 of 110 without it\. .*1 page in 8.*About 550 visits/);
+  assert.match(second, /a lot more visits/);
+  assert.deepEqual(earlySignLines({ goal_patterns: { ...found, early: [] } }, "desktop"), []);
 });

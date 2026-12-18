@@ -474,6 +474,8 @@ export interface GoalPatterns {
   /** The moment visits were compared at; absent in results from before the comparison moved to one moment. */
   after_s?: number | null;
   patterns: { fact: string; with: { visits: number; reached: number }; without: { visits: number; reached: number }; holds?: boolean }[];
+  /** Facts too thinly supported to confirm, with how often chance alone shows a gap this big (1 in chance_in) and roughly how many visits would settle it (null when a lot more). */
+  early?: { fact: string; with: { visits: number; reached: number }; without: { visits: number; reached: number }; chance_in: number; needs: number | null }[];
   /** Per group id, the fact within that group most tied to reaching the goal, when one held up. */
   levers?: Record<string, { fact: string; with: { visits: number; reached: number }; without: { visits: number; reached: number } }>;
 }

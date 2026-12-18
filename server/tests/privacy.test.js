@@ -175,12 +175,13 @@ test("a label cut short mid-email doesn't show the start of it", () => {
 
 test("analyses without checked labels don't show click labels", () => {
     const { scrubSavedAnalysis } = require("../src/lib/privacy");
-    const patterns = () => ({ patterns: [{ fact: "Clicked “typed secret”" }, { fact: "Came from Google" }], levers: { 0: { fact: "Clicked “typed secret”" } } });
+    const patterns = () => ({ patterns: [{ fact: "Clicked “typed secret”" }, { fact: "Came from Google" }], early: [{ fact: "Clicked “typed secret”" }, { fact: "Came from Bing" }], levers: { 0: { fact: "Clicked “typed secret”" } } });
     const saved = scrubSavedAnalysis({ clusters: [{ id: 0, top_clicks: [{ text: "typed secret", href: "/cart", id: "typed-secret", share: 0.4 }] }], click_summary: [{ text: "typed secret" }],
         goal_patterns: patterns(), mobile: { clusters: [], goal_patterns: patterns() } });
     assert.doesNotMatch(JSON.stringify(saved), /typed/);
     assert.equal(saved.clusters[0].top_clicks[0].href, "/cart");
     assert.equal(saved.goal_patterns.patterns.length, 1);
+    assert.equal(saved.goal_patterns.early.length, 1);
     const fresh = { labels_checked: true, clusters: [{ id: 0, top_clicks: [{ text: "Size guide" }] }] };
     assert.equal(scrubSavedAnalysis(fresh).clusters[0].top_clicks[0].text, "Size guide");
 });

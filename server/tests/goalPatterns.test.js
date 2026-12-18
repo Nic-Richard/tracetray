@@ -53,3 +53,33 @@ test("a fact that really raises the chance of the goal is found in 90% of runs o
     }
     assert.ok(found / runs >= 0.9, `found in ${found} of ${runs} runs`);
 });
+
+test("early signs show on 30% of pages with nothing going on or fewer, say how often chance does that, and never repeat a confirmed fact", () => {
+    let shown = 0;
+    for (let seed = 1; seed <= runs; seed++) {
+        const found = patternsFor(sessions(seed + 3000, 150), goal, layout, "https://shop.example");
+        if (found.early.length) shown++;
+        for (const sign of found.early) {
+            assert.ok(sign.chance_in >= 4);
+            assert.ok(!found.patterns.some(p => p.fact === sign.fact));
+            assert.ok(sign.needs === null || sign.needs > 0);
+        }
+    }
+    assert.ok(shown / runs <= 0.3, `${shown} of ${runs} pages showed an early sign`);
+});
+
+test("early signs catch a real cause on pages too small to confirm it", () => {
+    let confirmed = 0, either = 0;
+    for (let seed = 1; seed <= runs; seed++) {
+        const found = patternsFor(sessions(seed + 4000, 300, 2), goal, layout, "https://shop.example");
+        const sure = found.patterns.some(p => p.fact === "Clicked “Size guide”");
+        const early = found.early.some(p => p.fact === "Clicked “Size guide”");
+        if (sure) confirmed++;
+        if (sure || early) either++;
+    }
+    assert.ok(either - confirmed >= runs * 0.1, `confirmed in ${confirmed} runs, confirmed or early in ${either} of ${runs}`);
+});
+
+test("a page with too few visits to compare has no early signs", () => {
+    assert.deepEqual(patternsFor(sessions(5, 15), goal, layout, "https://shop.example").early, []);
+});

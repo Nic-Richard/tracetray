@@ -290,3 +290,11 @@ export function smallSampleNote(visits: number, device: Device): string | null {
   if (!(visits > 0) || visits >= SMALL_SAMPLE_VISITS) return null;
   return `This is ${visits.toLocaleString()} ${device} ${visits === 1 ? "visit" : "visits"}. That's enough to describe how people moved, but not to say what changes it, so suggestions and goal patterns wait for about ${SMALL_SAMPLE_VISITS}. Groups and routes can shift as more visits arrive.`;
 }
+
+/** One line per early sign: what was seen, how often chance alone does that, and roughly what would settle it. */
+export function earlySignLines(result: AnalysisResult | null | undefined, device: Device): string[] {
+  const found = deviceAnalysis(result, device)?.goal_patterns;
+  if (!found?.early?.length) return [];
+  const settle = (needs: number | null) => (needs ? `About ${needs.toLocaleString()} visits like these would settle it.` : "It would take a lot more visits to settle.");
+  return found.early.map(e => `${e.fact}: ${e.with.reached} of ${e.with.visits.toLocaleString()} went on to reach ${found.goal}, against ${e.without.reached} of ${e.without.visits.toLocaleString()} without it. A gap this big turns up by chance on about 1 page in ${e.chance_in} where nothing is going on. ${settle(e.needs)}`);
+}

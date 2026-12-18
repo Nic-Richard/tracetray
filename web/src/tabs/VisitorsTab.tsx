@@ -1,5 +1,5 @@
 import type React from "react";
-import { countOf, goalDrivers, pagePath, percent, smallSampleNote, visitCount, visitorIntro, whatPeopleDid, type AnalysisResult, type VisitorField as VisitorFieldData } from "@tracetray/shared";
+import { countOf, earlySignLines, goalDrivers, pagePath, percent, smallSampleNote, visitCount, visitorIntro, whatPeopleDid, type AnalysisResult, type VisitorField as VisitorFieldData } from "@tracetray/shared";
 import { alikeNote, deviceAnalysis, inactiveVisits, INACTIVE_TEXT, visitorTypes } from "../lib/analysis";
 import { groupColors } from "../lib/palette";
 import TraitBars from "../components/TraitBars";
@@ -34,6 +34,7 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
   const alike = alikeNote(result, device);
   const inactive = inactiveVisits(result, device);
   const drivers = goalDrivers(result, device);
+  const early = earlySignLines(result, device);
   const patterns = source?.goal_patterns?.patterns ?? null;
   const sampleNote = smallSampleNote(visitCount(result, device), device);
   const picked = types.some(type => type.id === group);
@@ -178,16 +179,27 @@ export default function VisitorsTab({ result, page }: { result: AnalysisResult; 
           )}
         </div>
       )}
-      {drivers && (
+      {(drivers || early.length > 0) && (
         <section className="panel driver-panel">
           <div className="panel-head"><h2>What goes with reaching {result.goal?.name}</h2></div>
           <div className="panel-body">
-            {drivers.intro && <p className="muted">{drivers.intro}</p>}
-            {patterns && <PatternDumbbells patterns={patterns} goal={result.goal?.name ?? "the goal"} />}
-            <details className="driver-more"><summary>Read these as sentences</summary>
-              <ul className="driver-list">{drivers.lines.map(line => <li key={line}>{line}</li>)}</ul>
-            </details>
-            <p className="muted">These go together with reaching the goal. They don't show that one causes the other.</p>
+            {drivers && (
+              <>
+                {drivers.intro && <p className="muted">{drivers.intro}</p>}
+                {patterns && <PatternDumbbells patterns={patterns} goal={result.goal?.name ?? "the goal"} />}
+                <details className="driver-more"><summary>Read these as sentences</summary>
+                  <ul className="driver-list">{drivers.lines.map(line => <li key={line}>{line}</li>)}</ul>
+                </details>
+                <p className="muted">These go together with reaching the goal. They don't show that one causes the other.</p>
+              </>
+            )}
+            {early.length > 0 && (
+              <>
+                <h3>Early signs</h3>
+                <p className="muted">{drivers ? "Not enough evidence to be sure of these, so they're leads to watch, not findings." : "Not enough evidence to confirm anything yet. These are leads to watch, not findings."}</p>
+                <ul className="driver-list">{early.map(line => <li key={line}>{line}</li>)}</ul>
+              </>
+            )}
           </div>
         </section>
       )}

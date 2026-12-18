@@ -196,7 +196,7 @@ function scrubSavedAnalysis(result) {
         const out = { ...part };
         if (part.clusters) out.clusters = part.clusters.map(c => (c.top_clicks ? { ...c, top_clicks: c.top_clicks.map(t => ({ ...t, text: null, id: null })) } : c));
         if (part.goal_patterns) {
-            out.goal_patterns = { ...part.goal_patterns, patterns: (part.goal_patterns.patterns || []).filter(p => !clicked(p.fact)),
+            out.goal_patterns = { ...part.goal_patterns, patterns: (part.goal_patterns.patterns || []).filter(p => !clicked(p.fact)), early: (part.goal_patterns.early || []).filter(p => !clicked(p.fact)),
                 levers: Object.fromEntries(Object.entries(part.goal_patterns.levers || {}).filter(([, lever]) => !clicked(lever?.fact))) };
         }
         return out;
