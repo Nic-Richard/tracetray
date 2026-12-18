@@ -163,6 +163,7 @@ function desktopEvents(start, view, t) {
             y = to;
         }
     };
+    let movedAt = 0;
     const move = (tx, ty, ms) => {
         const n = Math.max(2, Math.round(ms / 80));
         for (let i = 1; i <= n; i++) {
@@ -171,6 +172,7 @@ function desktopEvents(start, view, t) {
             now += ms / n;
             events.push({ type: "mousemove", x: Math.round(clamp(cx, 2, 1278)), y: Math.round(clamp(cy, 2, viewport - 2)), py: Math.round(y + clamp(cy, 2, viewport - 2)), delta_t: Math.round(ms / n), timestamp: Math.round(now) });
         }
+        movedAt = now;
     };
     const pause = ms => {
         events.push({ type: "cursor_pause", duration: Math.round(ms), x: Math.round(cx), y: Math.round(cy), py: Math.round(y + cy), timestamp: Math.round(now) });
@@ -196,7 +198,7 @@ function desktopEvents(start, view, t) {
             move(ex, ey, (350 + Math.hypot(ex - cx, ey - cy) * 0.9) / t.speed);
             pause((step.wait || 0.2 + 0.8 * rand()) * 1000);
             for (let i = 0; i < (step.rage ? 3 + Math.floor(rand() * 3) : 1); i++) {
-                events.push({ type: "click", tag: el.tag, id: el.id, text: el.text, target: step.dead ? null : targetOf(el), x: Math.round(cx + 4 * normal()), y: Math.round(cy + 4 * normal()), py: Math.round(y + cy), timestamp: Math.round(now) });
+                events.push({ type: "click", tag: el.tag, id: el.id, text: el.text, still: Math.round(now - movedAt), target: step.dead ? null : targetOf(el), x: Math.round(cx + 4 * normal()), y: Math.round(cy + 4 * normal()), py: Math.round(y + cy), timestamp: Math.round(now) });
                 now += 150 + 250 * rand();
             }
         }

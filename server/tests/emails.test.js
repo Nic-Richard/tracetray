@@ -30,12 +30,12 @@ test("weeks run Monday to Sunday and the email escapes what site owners typed", 
     const mail = weeklySummary({
         from: "2026-10-12", to: "2026-10-18", unsubscribe: "https://tracetray.com/email/unsubscribe?a=1&t=x",
         sites: [{ name: "<b>Shop</b>", visits: 1200, change: 0.12, mobileShare: 0.4, topPages: [{ page: "https://shop.example/", visits: 500 }], mover: null,
-            shifts: [{ page: "https://shop.example/products/:product", group: "Quick deciders", from: 0.3, to: 0.44, delta: 0.14 }] }]
+            shifts: [{ page: "https://shop.example/products/:product", group: "Quick clickers", from: 0.3, to: 0.44, delta: 0.14 }] }]
     });
     assert.equal(mail.subject, "Your week on TraceTray: 1,200 visits, up 12%");
     assert.doesNotMatch(mail.html, /<b>Shop<\/b>/);
     assert.match(mail.html, /&lt;b&gt;Shop/);
-    assert.match(mail.text, /Quick deciders went from 30% to 44%/);
+    assert.match(mail.text, /Quick clickers went from 30% to 44%/);
     assert.match(mail.text, /Stop these weekly emails/);
     assert.match(deletionNotice({ siteNames: ["A"], deleteOn: "2026-11-20" }).subject, /November 20, 2026/);
 });

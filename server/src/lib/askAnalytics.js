@@ -192,11 +192,14 @@ function visitorTypes(clusters, stories, inactive = 0) {
 function summariseAnalysis(result) {
     if (!result) return null;
     const interpretation = result.interpretation || result.ai_interpretation || {};
+    const none = ["desktop", "mobile"].filter(device => (device === "mobile" ? result.mobile : result)?.structure === "none");
     return {
         ran_at: result.ran_at,
         sessions_analyzed: result.session_count,
-        desktop_visitor_types: visitorTypes(result.clusters, interpretation.cluster_stories, result.inactive_count || 0),
-        mobile_visitor_types: visitorTypes(result.mobile?.clusters, interpretation.mobile_cluster_stories, result.mobile?.inactive_count || 0),
+        // Groups that didn't hold up aren't real, so the model never sees them.
+        desktop_visitor_types: none.includes("desktop") ? [] : visitorTypes(result.clusters, interpretation.cluster_stories, result.inactive_count || 0),
+        mobile_visitor_types: none.includes("mobile") ? [] : visitorTypes(result.mobile?.clusters, interpretation.mobile_cluster_stories, result.mobile?.inactive_count || 0),
+        ...(none.length ? { visitor_types_note: `No reliable groups were found among ${none.join(" or ")} visits, so there are no visitor types to report for them.` } : {}),
         page_type: interpretation.page_type || null,
         summary: interpretation.site_summary || null,
         suggestions: interpretation.top_suggestions || [],
@@ -374,4 +377,4 @@ async function askAnalytics({ siteKey, siteName, siteHost, question, history, vi
     return { answer: "That question needed more lookups than I can do at once. Try asking something narrower.", toolsUsed, usage };
 }
 
-module.exports = { askAnalytics, runTool, cleanHistory, TOOLS, ASK_MODEL };
+module.exports = { askAnalytics, runTool, cleanHistory, summariseAnalysis, TOOLS, ASK_MODEL };

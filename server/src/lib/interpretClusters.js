@@ -21,7 +21,7 @@ const asMuch = (ratio, verb) => ratio < 0.05 ? `hardly ever ${verb}` : ratio >= 
 const TRAITS = {
     pause_rate: {
         kind: "rate",
-        up:   { adj: "Careful", noun: "readers", say: (c, b) => asMuch(c / b, "pause") },
+        up:   { adj: "Careful", noun: "pausers", say: (c, b) => asMuch(c / b, "pause") },
         down: { adj: "Restless", noun: "skimmers", say: (c, b) => asMuch(c / b, "pause") }
     },
     click_rate: {
@@ -42,7 +42,7 @@ const TRAITS = {
     dwell_before_click: {
         kind: "rate",
         up:   { adj: "Hesitant", noun: "browsers", say: (c, b) => `wait about ${secs(c)} before clicking (page average ${secs(b)})` },
-        down: { adj: "Decisive", noun: "deciders", say: (c, b) => `click after about ${secs(c)} (page average ${secs(b)})` }
+        down: { adj: "Decisive", noun: "clickers", say: (c, b) => `click after about ${secs(c)} (page average ${secs(b)})` }
     },
     spatial_entropy: {
         kind: "spread",
@@ -55,11 +55,11 @@ const TRAITS = {
     },
     centre_zone_ratio: {
         kind: "share",
-        up:   { adj: "Mid-page", noun: "readers", say: (c, b) => `spend ${pct(c)} of their cursor time in the middle third (page average ${pct(b)})` }
+        up:   { adj: "Mid-page", noun: "visitors", say: (c, b) => `spend ${pct(c)} of their cursor time in the middle third (page average ${pct(b)})` }
     },
     bottom_zone_ratio: {
         kind: "share",
-        up:   { adj: "Bottom-of-page", noun: "readers", say: (c, b) => `spend ${pct(c)} of their cursor time in the bottom third (page average ${pct(b)})` }
+        up:   { adj: "Bottom-of-page", noun: "visitors", say: (c, b) => `spend ${pct(c)} of their cursor time in the bottom third (page average ${pct(b)})` }
     },
     scroll_depth_reached: {
         kind: "share",
@@ -68,7 +68,7 @@ const TRAITS = {
     },
     direction_change_rate: {
         kind: "rate",
-        up:   { adj: "Re-checking", noun: "comparers", say: (c, b) => asMuch(c / b, "scroll back up") }
+        up:   { adj: "Re-checking", noun: "scrollers", say: (c, b) => asMuch(c / b, "scroll back up") }
     },
     scroll_burst_rate: {
         kind: "rate",
@@ -82,16 +82,16 @@ const TRAITS = {
     scroll_velocity_rate: {
         kind: "rate",
         up:   { adj: "Fast-scrolling", noun: "skimmers", say: (c, b) => `scroll about ${times(c / b)} ${c / b >= 1.95 ? "as fast as average" : "quickly than average"}` },
-        down: { adj: "Slow-scrolling", noun: "readers", say: (c, b) => `scroll about ${Math.round((1 - c / b) * 100)}% more slowly than average` }
+        down: { adj: "Slow-scrolling", noun: "scrollers", say: (c, b) => `scroll about ${Math.round((1 - c / b) * 100)}% more slowly than average` }
     },
     attention_pause_rate: {
         kind: "rate",
-        up:   { adj: "Careful", noun: "readers", say: (c, b) => asMuch(c / b, "pause scrolling") },
+        up:   { adj: "Careful", noun: "pausers", say: (c, b) => asMuch(c / b, "pause scrolling") },
         down: { adj: "Restless", noun: "skimmers", say: (c, b) => asMuch(c / b, "pause scrolling") }
     },
     avg_attention_pause_ms: {
         kind: "rate",
-        up:   { adj: "Lingering", noun: "readers", say: (c, b) => `stop for about ${secs(c)} at a time (page average ${secs(b)})` }
+        up:   { adj: "Lingering", noun: "pausers", say: (c, b) => `stop for about ${secs(c)} at a time (page average ${secs(b)})` }
     },
     dwell_before_tap: {
         kind: "rate",
@@ -108,15 +108,15 @@ const PAGE_TYPES = {
 const ARCHETYPES = {
     desktop: [
         {
-            key: "deep_readers", name: "Deep readers", traits: { pause_rate: 1, avg_cursor_velocity: -1 },
+            key: "deep_readers", name: "Slow pausers", traits: { pause_rate: 1, avg_cursor_velocity: -1 },
             meaning: "They pause more and move the cursor slowly."
         },
         {
-            key: "hesitant", name: "Hesitant browsers", traits: { dwell_before_click: 1, click_rate: -1 },
+            key: "hesitant", name: "Slow to click", traits: { dwell_before_click: 1, click_rate: -1 },
             meaning: "They wait longer before clicking and click less often."
         },
         {
-            key: "deliberate", name: "Deliberate clickers", traits: { dwell_before_click: 1, click_rate: 1 },
+            key: "deliberate", name: "Slow-start clickers", traits: { dwell_before_click: 1, click_rate: 1 },
             meaning: "They wait longer before the first click, then click more often."
         },
         {
@@ -136,11 +136,11 @@ const ARCHETYPES = {
             meaning: "They move the cursor and click less often."
         },
         {
-            key: "bottom_readers", name: "Bottom-of-page readers", traits: { bottom_zone_ratio: 1, scroll_depth_reached: 1 },
+            key: "bottom_readers", name: "Bottom-of-page scrollers", traits: { bottom_zone_ratio: 1, scroll_depth_reached: 1 },
             meaning: "They scroll further down and more of their cursor activity is in the bottom third."
         },
         {
-            key: "quick_deciders", name: "Quick deciders", traits: { click_rate: 1, dwell_before_click: -1 },
+            key: "quick_deciders", name: "Quick clickers", traits: { click_rate: 1, dwell_before_click: -1 },
             meaning: "They click sooner and more often than average."
         },
         {
@@ -148,15 +148,15 @@ const ARCHETYPES = {
             meaning: "They scroll back up more often than average."
         },
         {
-            key: "window_shoppers", name: "Window shoppers", traits: { scroll_depth_reached: 1, click_rate: -1 },
+            key: "window_shoppers", name: "Deep scrollers, few clicks", traits: { scroll_depth_reached: 1, click_rate: -1 },
             meaning: "They scroll further down the page but click less often."
         },
         {
-            key: "searchers", name: "Searchers", traits: { move_density: 1, spatial_entropy: 1, click_rate: -1 },
+            key: "searchers", name: "Wide cursors, few clicks", traits: { move_density: 1, spatial_entropy: 1, click_rate: -1 },
             meaning: "They move the cursor across more of the page without clicking much."
         },
         {
-            key: "methodical", name: "Methodical readers", traits: { pause_rate: 1, scroll_depth_reached: 1, avg_cursor_velocity: -1 },
+            key: "methodical", name: "Slow deep scrollers", traits: { pause_rate: 1, scroll_depth_reached: 1, avg_cursor_velocity: -1 },
             meaning: "They scroll further down, pause more and move the cursor slowly."
         },
         {
@@ -164,13 +164,13 @@ const ARCHETYPES = {
             meaning: "They scroll in quick bursts and rarely stop."
         },
         {
-            key: "comparers", name: "Comparison shoppers", traits: { direction_change_rate: 1, click_rate: 1 },
+            key: "comparers", name: "Scroll-back clickers", traits: { direction_change_rate: 1, click_rate: 1 },
             meaning: "They scroll back up and click more often than average."
         }
     ],
     mobile: [
         {
-            key: "m_readers", name: "Mobile readers", traits: { attention_pause_rate: 1, scroll_velocity_rate: -1 },
+            key: "m_readers", name: "Slow scrollers", traits: { attention_pause_rate: 1, scroll_velocity_rate: -1 },
             meaning: "They pause scrolling more often and scroll more slowly."
         },
         {
@@ -198,7 +198,7 @@ const ARCHETYPES = {
             meaning: "They scroll further down the page than average."
         },
         {
-            key: "m_window_shoppers", name: "Window shoppers", traits: { scroll_depth_reached: 1, tap_rate: -1 },
+            key: "m_window_shoppers", name: "Deep scrollers, few taps", traits: { scroll_depth_reached: 1, tap_rate: -1 },
             meaning: "They scroll further down the page but tap less often."
         },
         {
@@ -206,11 +206,11 @@ const ARCHETYPES = {
             meaning: "They scroll in quick bursts and rarely stop."
         },
         {
-            key: "m_lingering", name: "Lingering readers", traits: { avg_attention_pause_ms: 1, attention_pause_rate: 1 },
+            key: "m_lingering", name: "Lingering scrollers", traits: { avg_attention_pause_ms: 1, attention_pause_rate: 1 },
             meaning: "They pause scrolling more often and for longer."
         },
         {
-            key: "m_first_screen", name: "First-screen readers", traits: { attention_pause_rate: 1, scroll_depth_reached: -1 },
+            key: "m_first_screen", name: "First-screen pausers", traits: { attention_pause_rate: 1, scroll_depth_reached: -1 },
             meaning: "They pause scrolling more often and stay nearer the top."
         }
     ]
@@ -303,7 +303,7 @@ function matchArchetype(traits, archetypes, taken, previousKey = null) {
     return best?.archetype || null;
 }
 
-// "Top-of-page readers": the second strongest trait describes the strongest one. Traits that already named
+// "Click-happy visitors": the second strongest trait describes the strongest one. Traits that already named
 // another group are skipped, so two groups aren't both called after scrolling back up.
 function composedName(strong, usedFeatures) {
     const fresh = strong.filter(t => !usedFeatures.has(t.feature));

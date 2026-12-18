@@ -35,9 +35,9 @@ test("a group that changed a lot gets a new identity instead of inheriting the o
 
 test("a renamed group with the same share is not reported as a shift", () => {
     const before = trackGroups(null, analysis("2026-10-05", [group(0, 60, 2, 0.4, 0.5), group(1, 40, 0.2, 0.9, 1.5)]));
-    before.interpretation = { cluster_stories: { 0: { headline: "Quick deciders" }, 1: { headline: "Content skimmers" } } };
+    before.interpretation = { cluster_stories: { 0: { headline: "Quick clickers" }, 1: { headline: "Content skimmers" } } };
     const after = trackGroups(before, analysis("2026-10-12", [group(0, 60, 2, 0.4, 0.5), group(1, 40, 0.22, 0.88, 1.5)]));
-    after.interpretation = { cluster_stories: { 0: { headline: "Quick deciders" }, 1: { headline: "Header scanners" } } };
+    after.interpretation = { cluster_stories: { 0: { headline: "Quick clickers" }, 1: { headline: "Header scanners" } } };
     assert.equal(biggestShift(before, after, 0.1), null);
     after.clusters[1].n = 10;
     assert.equal(biggestShift(before, after, 0.1), null, "a gap between two runs isn't reported unless the shift test found it");

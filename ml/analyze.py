@@ -54,8 +54,9 @@ MOBILE_ENGINEERED_FEATURES = [
     "direction_change_rate", "scroll_burst_rate"
 ]
 
-# The three zone shares add up to one, so the middle one adds nothing to the clustering.
-CLUSTER_EXCLUDED = {"centre_zone_ratio"}
+# The three zone shares add up to one, so the middle one adds nothing to the clustering. Waits before a click or tap
+# only exist for visits that acted, so filling the rest in would make structure; they still describe each group.
+CLUSTER_EXCLUDED = {"centre_zone_ratio", "dwell_before_click", "dwell_before_tap"}
 
 # Shares are already on a 0-1 scale; counts, rates and times are right-skewed, so they're log-scaled
 # before clustering or a few very busy visits decide the groups.

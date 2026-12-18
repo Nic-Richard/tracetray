@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const siteData = require("../src/lib/siteData");
 const pageDays = require("../src/lib/pageDays");
-const { askAnalytics, runTool, cleanHistory } = require("../src/lib/askAnalytics");
+const { askAnalytics, runTool, cleanHistory, summariseAnalysis } = require("../src/lib/askAnalytics");
 
 function fakeClient(responses) {
     const requests = [];
@@ -103,4 +103,16 @@ test("referrers are grouped by site", () => {
     assert.equal(siteData.referrerHost("not a url"), "other");
     assert.match(siteData.referrerHost("https://www.example.com/about", "example.com"), /internal/);
     assert.equal(siteData.referrerHost("https://example.com.evil.test/", "example.com"), "example.com.evil.test");
+});
+
+test("groups that didn't hold up never reach the model, and it is told why", () => {
+    const group = { id: 0, n: 40, label: "Visitors" };
+    const found = summariseAnalysis({ structure: "clear", session_count: 40, clusters: [group], mobile: { structure: "none", clusters: [group] } });
+    assert.equal(found.desktop_visitor_types.length, 1);
+    assert.deepEqual(found.mobile_visitor_types, []);
+    assert.match(found.visitor_types_note, /No reliable groups were found among mobile visits/);
+    const none = summariseAnalysis({ structure: "none", session_count: 40, clusters: [group] });
+    assert.deepEqual(none.desktop_visitor_types, []);
+    assert.match(none.visitor_types_note, /desktop/);
+    assert.equal(summariseAnalysis({ structure: "clear", session_count: 40, clusters: [group] }).visitor_types_note, undefined);
 });

@@ -16,11 +16,11 @@ const readerAndScanner = {
 
 test("clear behaviour gets the matching archetype, with the numbers behind it", () => {
     const result = interpretClusters({ desktop: readerAndScanner, pageUrl: "https://example.com/" });
-    assert.equal(result.cluster_stories[0].headline, "Methodical readers");
+    assert.equal(result.cluster_stories[0].headline, "Slow deep scrollers");
     assert.match(result.cluster_stories[1].headline, /Content skimmers|Headliners/);
     assert.match(result.cluster_stories[0].body, /^They .*pause about 48% more often than average\./);
     assert.equal(result.page_type, "Homepage");
-    assert.match(result.site_summary, /^58% of desktop visitors are methodical readers\./);
+    assert.match(result.site_summary, /^58% of desktop visitors are slow deep scrollers\./);
     assert.deepEqual(result.top_suggestions, [], "no goal, so nothing to measure a suggestion against");
 });
 
@@ -52,7 +52,7 @@ test("behaviour that fits no archetype gets a name from its strongest traits, an
         cluster(1, 50, { bottom_zone_ratio: 0.2, click_rate: 0.03, scroll_depth_reached: 0.5 }),
     ] } });
     const names = Object.values(result.cluster_stories).map(s => s.headline);
-    assert.equal(names[0], "Click-happy readers");
+    assert.equal(names[0], "Click-happy visitors");
     assert.equal(new Set(names).size, names.length);
 });
 
@@ -169,7 +169,7 @@ test("with a goal, groups that clearly reach it more are called working and the 
     assert.match(scanners.body, /Only 4% of them reach checkout/);
     assert.match(scanners.suggestions[0], /^Try moving “Checkout” higher/);
     assert.equal(result.top_suggestions[0], scanners.suggestions[0]);
-    assert.match(result.site_summary, /^58% of desktop visitors are methodical readers\./);
+    assert.match(result.site_summary, /^58% of desktop visitors are slow deep scrollers\./);
 });
 
 test("visits that never interacted are left out of the comparison, and a group that never reaches the goal says so", () => {
@@ -214,7 +214,7 @@ test("a later group isn't named after the same trait as an earlier one", () => {
         cluster(2, 20, { direction_change_rate: 0.02, click_rate: 0.05 }),
     ] } });
     const names = [0, 1].map(id => result.cluster_stories[id].headline);
-    assert.equal(names.filter(name => /Re-check|Comparison/.test(name)).length, 1, names.join(", "));
+    assert.equal(names.filter(name => /Re-check|Scroll-back/.test(name)).length, 1, names.join(", "));
 });
 
 test("a goal reached only a handful of times doesn't judge any group", () => {

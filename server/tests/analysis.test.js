@@ -262,3 +262,15 @@ test("the goal's own click stays out of the measures, and every other click is k
     assert.equal(meta.desktop.scope.excluded_detail, 0);
     assert.equal(meta.desktop.scope.excluded_events, 0);
 });
+
+test("the wait before a click is the time the cursor sat still, within 100 ms of the real one", () => {
+    const movementFeatures = require("../../analysis/featureModules/movementFeatures");
+    const events = [
+        { type: "mousemove", x: 10, y: 10, timestamp: 1000 },
+        { type: "click", still: 900, timestamp: 1900 },
+        { type: "mousemove", x: 50, y: 50, timestamp: 4000 },
+        { type: "cursor_pause", duration: 1300, timestamp: 4100 },
+        { type: "click", timestamp: 5400 },
+    ];
+    assert.ok(Math.abs(movementFeatures({ events }).dwell_before_click - 1100) <= 100);
+});
