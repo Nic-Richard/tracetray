@@ -353,42 +353,6 @@ export interface ClickCount {
   destinations?: number;
 }
 
-export interface GoalDriver {
-  feature: string;
-  direction: "higher" | "lower";
-  /** The measure's median: visits above it reached the goal at rate_above, the rest at rate_below. */
-  split: number;
-  rate_above: number;
-  rate_below: number;
-}
-
-export interface GoalModel {
-  status: "ok" | "weak" | "too_few" | "no_variation";
-  /** Cross-validated area under the ROC curve. */
-  auc?: number;
-  reached: number;
-  missed: number;
-  /** Seconds from the start of each visit that were compared; null when whole visits were. */
-  window_s: number | null;
-  too_quick?: number;
-  later_visits?: {
-    status: "ok" | "missing_time" | "no_time_split" | "too_few";
-    auc?: number;
-    baseline_auc?: number;
-    auc_gain?: number;
-    baseline_features?: string[];
-    train_visits?: number;
-    test_visits?: number;
-    train_reached?: number;
-    test_reached?: number;
-    window_s?: number | null;
-    cutoff_ms?: number;
-    train_from_ms?: number;
-    test_to_ms?: number;
-  };
-  drivers?: GoalDriver[];
-}
-
 export interface DeviceAnalysis {
   scope?: { from: string; to: string; window_days: number; limit: number; at_limit: boolean; excluded_detail: number; excluded_events: number } | null;
   session_count: number;
@@ -403,7 +367,6 @@ export interface DeviceAnalysis {
   inactive_count?: number | null;
   inactive_goal_hits?: Record<string, number>;
   /** What separates visits that reached the main goal from those that didn't; only "ok" results are shown. */
-  goal_model?: GoalModel | null;
   goal_patterns?: GoalPatterns | null;
   /** How each group's share changed over the window; see shifts.ts for the full shape. */
   shifts?: { groups: Record<string, { event: "appeared" | "faded" | "grew" | "shrank" | null; since?: number; steps?: { since: number; share: number }[] }> } | null;

@@ -30,7 +30,6 @@ test -f "$stage/server/public/app/index.html"
 test -f "$stage/analysis/extractFeatures.js"
 test -f "$stage/analysis/package-lock.json"
 test -f "$stage/ml/analyze.py"
-test -f "$stage/ml/goal_model.py"
 test -f "$stage/ml/requirements.txt"
 while IFS= read -r -d '' file; do node --check "$file"; done < <(find "$stage/server/src" "$stage/server/scripts" "$stage/client" "$stage/analysis" -name '*.js' -print0)
 node --check "$stage/server/server.js"
@@ -43,7 +42,7 @@ const { spawnSync } = require('node:child_process');
 const [root, stagedMl] = process.argv.slice(2);
 const env = require(root + '/server/node_modules/dotenv').parse(fs.readFileSync(root + '/.env'));
 const python = process.env.TRACETRAY_PYTHON || env.TRACETRAY_PYTHON || 'python3';
-const check = 'import compileall, sys; assert compileall.compile_dir(sys.argv[1], quiet=1); sys.path.insert(0, sys.argv[1]); import analyze, goal_model';
+const check = 'import compileall, sys; assert compileall.compile_dir(sys.argv[1], quiet=1); sys.path.insert(0, sys.argv[1]); import analyze';
 const result = spawnSync(python, ['-c', check, stagedMl], { cwd: root, timeout: 60000, stdio: 'inherit' });
 if (result.status !== 0) { console.error('Python analysis preflight failed; deployment stopped.'); process.exit(1); }
 JS

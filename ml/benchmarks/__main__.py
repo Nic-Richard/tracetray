@@ -12,14 +12,7 @@ from scipy.optimize import linear_sum_assignment
 from sklearn.metrics import adjusted_rand_score
 
 import analyze
-import goal_model
-from .data import continuous_measures, desktop_visits, goal_visits, planted_visits
-
-
-def fit_goal(frame, device="desktop"):
-    engineer, features = (analyze.engineer_desktop_features, analyze.DESKTOP_ENGINEERED_FEATURES) if device == "desktop" else (analyze.engineer_mobile_features, analyze.MOBILE_ENGINEERED_FEATURES)
-    return goal_model.fit(frame, "g", engineer, features,
-                          fill_features=analyze.FILL_TYPICAL, unskewed=analyze.UNSKEWED, excluded=analyze.CLUSTER_EXCLUDED)
+from .data import continuous_measures, desktop_visits, planted_visits
 
 
 def cluster_frame(frame, truth=None, fill_seed=42, engineered=False):
@@ -38,60 +31,8 @@ def cluster_frame(frame, truth=None, fill_seed=42, engineered=False):
             "labels": labels, "snapshot": snapshot}
 
 
-def finding(result):
-    return result["status"] == "ok" and bool(result.get("drivers"))
-
-
 def summary(values):
     return {"min": round(float(np.min(values)), 4), "mean": round(float(np.mean(values)), 4), "max": round(float(np.max(values)), 4)}
-
-
-def shuffle_case(seeds, n):
-    findings, aucs = [], []
-    for seed in range(seeds):
-        for device in ("desktop", "mobile"):
-            frame = goal_visits(seed, n, signal=3, device=device)
-            order = np.random.default_rng(seed + 10000).permutation(len(frame))
-            frame["goal_hits"] = frame["goal_hits"].iloc[order].tolist()
-            result = fit_goal(frame, device)
-            if finding(result):
-                findings.append({"seed": seed, "device": device})
-            aucs.append(result.get("auc", 0.5))
-        if (seed + 1) % 20 == 0:
-            print(f"Shuffled labels: {seed + 1}/{seeds}", file=sys.stderr, flush=True)
-    return {"passed": not findings, "runs": seeds * 2, "seeds_per_device": seeds, "false_findings": len(findings), "false_finding_rate": len(findings) / (seeds * 2),
-            "failing_seeds": findings, "auc": summary(aucs)}
-
-
-def goals_case(seeds, n):
-    whole_aucs, window_aucs = [], []
-    false_findings, recovered, empty_findings = [], [], []
-    for seed in range(seeds):
-        for device in ("desktop", "mobile"):
-            frame = goal_visits(seed + 100, n, after_goal=True, device=device)
-            windowed = fit_goal(frame, device)
-            whole = fit_goal(frame.drop(columns="windows"), device)
-            empty = frame.copy()
-            empty["windows"] = [{} for _ in range(n)]
-            empty_result = fit_goal(empty, device)
-            whole_aucs.append(whole.get("auc", 0.5))
-            window_aucs.append(windowed.get("auc", 0.5))
-            if finding(windowed):
-                false_findings.append({"seed": seed, "device": device})
-            if finding(empty_result):
-                empty_findings.append({"seed": seed, "device": device})
-            planted = fit_goal(goal_visits(seed + 200, n, signal=3, device=device), device)
-            recovered.append(any(d["feature"] == "scroll_depth_reached" and d["direction"] == "higher" for d in planted.get("drivers", [])) and finding(planted))
-    runs = seeds * 2
-    return {
-        "whole_vs_windows": {"passed": min(whole_aucs) > 0.8 and max(window_aucs) < 0.65,
-            "runs": runs, "whole_auc": summary(whole_aucs), "window_auc": summary(window_aucs)},
-        "after_conversion_only": {"passed": not false_findings, "runs": runs, "false_findings": len(false_findings),
-            "false_finding_rate": len(false_findings) / runs, "failing_seeds": false_findings},
-        "empty_pre_goal_windows": {"passed": not empty_findings, "runs": runs, "false_findings": len(empty_findings),
-            "false_finding_rate": len(empty_findings) / runs, "failing_seeds": empty_findings},
-        "known_pre_goal_signal": {"passed": all(recovered), "runs": runs, "recovered_with_right_direction": sum(recovered), "recovery_rate": sum(recovered) / runs}
-    }
 
 
 def switch_rate(first, second):
@@ -169,17 +110,13 @@ def main():
     parser = argparse.ArgumentParser(description="Run repeatable synthetic ML benchmarks without a database or paid APIs.")
     parser.add_argument("--fast", action="store_true")
     parser.add_argument("--seeds", type=int)
-    parser.add_argument("--shuffle-seeds", type=int)
     parser.add_argument("--output")
     args = parser.parse_args()
     seeds = args.seeds or (3 if args.fast else 10)
-    shuffle_seeds = args.shuffle_seeds or (4 if args.fast else 200)
-    if seeds < 1 or shuffle_seeds < 1:
+    if seeds < 1:
         parser.error("seed counts must be positive")
     n = 400 if args.fast else 800
-    results = {"shuffled_labels": shuffle_case(shuffle_seeds, n)}
-    results.update(goals_case(seeds, n))
-    results.update(groups_case(seeds, n, 2 if args.fast else 5))
+    results = groups_case(seeds, n, 2 if args.fast else 5)
     report = {"mode": "fast" if args.fast else "full", "visits_per_dataset": n,
         "versions": {"python": platform.python_version(), "numpy": np.__version__, "sklearn": sklearn.__version__},
         "passed": all(case.get("passed", True) for case in results.values()), "cases": results}

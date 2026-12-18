@@ -8,62 +8,10 @@
   },
   "passed": true,
   "cases": {
-    "shuffled_labels": {
-      "passed": true,
-      "runs": 400,
-      "seeds_per_device": 200,
-      "false_findings": 0,
-      "false_finding_rate": 0.0,
-      "failing_seeds": [],
-      "auc": {
-        "min": 0.4045,
-        "mean": 0.4947,
-        "max": 0.5776
-      }
-    },
-    "whole_vs_windows": {
-      "passed": true,
-      "runs": 20,
-      "whole_auc": {
-        "min": 1.0,
-        "mean": 1.0,
-        "max": 1.0
-      },
-      "window_auc": {
-        "min": 0.4266,
-        "mean": 0.4977,
-        "max": 0.5594
-      }
-    },
-    "after_conversion_only": {
-      "passed": true,
-      "runs": 20,
-      "false_findings": 0,
-      "false_finding_rate": 0.0,
-      "failing_seeds": []
-    },
-    "empty_pre_goal_windows": {
-      "passed": true,
-      "runs": 20,
-      "false_findings": 0,
-      "false_finding_rate": 0.0,
-      "failing_seeds": []
-    },
-    "known_pre_goal_signal": {
-      "passed": true,
-      "runs": 20,
-      "recovered_with_right_direction": 20,
-      "recovery_rate": 1.0
-    },
     "three_planted_groups": {
       "passed": true,
       "runs": 10,
       "ari": {
-        "min": 1.0,
-        "mean": 1.0,
-        "max": 1.0
-      },
-      "ari_without_goal": {
         "min": 1.0,
         "mean": 1.0,
         "max": 1.0
@@ -73,14 +21,14 @@
       "diagnostic_only": true,
       "runs": 10,
       "ari": {
-        "min": 0.6134,
-        "mean": 0.6305,
-        "max": 0.6627
+        "min": 0.6087,
+        "mean": 0.6296,
+        "max": 0.6592
       },
       "ari_when_forced_to_three": {
-        "min": 0.4475,
-        "mean": 0.5303,
-        "max": 0.5908
+        "min": 0.4453,
+        "mean": 0.5293,
+        "max": 0.594
       }
     },
     "no_real_groups": {
@@ -141,19 +89,19 @@
       "datasets": 10,
       "fill_seeds_per_dataset": 5,
       "ari": {
-        "min": 0.9215,
-        "mean": 0.9513,
-        "max": 0.9751
+        "min": 0.9167,
+        "mean": 0.9501,
+        "max": 0.9701
       },
       "switched_share": {
-        "min": 0.0063,
-        "mean": 0.0123,
-        "max": 0.02
+        "min": 0.0075,
+        "mean": 0.0126,
+        "max": 0.0213
       },
       "switched_share_among_missing": {
-        "min": 0.0227,
-        "mean": 0.0529,
-        "max": 0.0877
+        "min": 0.0233,
+        "mean": 0.0549,
+        "max": 0.0936
       }
     }
   }

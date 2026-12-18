@@ -26,29 +26,6 @@ def desktop_visits(rng, n, types=TYPES, scroll_only=0.0):
     return pd.DataFrame(rows), truth
 
 
-def goal_visits(seed, n=800, signal=0.0, after_goal=False, device="desktop"):
-    rng = np.random.default_rng(seed)
-    frame, _ = desktop_visits(rng, n, [(1, 0.03, 10, 0.5, 0.5)], scroll_only=0.15)
-    rows = frame.to_dict("records")
-    for i, row in enumerate(rows):
-        row["duration_ms"] = row["active_ms"] = 10000
-        chance = 1 / (1 + np.exp(-signal * (row["scroll_depth_reached"] - 0.5) * 10))
-        reached = rng.random() < chance
-        row["goal_hits"] = ["g"] if reached else []
-        row["start_time"] = 1780000000000 + i * 100000
-        row["windows"] = {"10": {k: v for k, v in row.items() if k not in ("session_id", "goal_hits", "start_time")}}
-        if after_goal:
-            row["clicks"] = row["clicks"] + int(reached) * 15
-            row["scroll_depth_reached"] = 0.95 if reached else row["scroll_depth_reached"]
-    if device == "mobile":
-        def phone(row):
-            return {**row, "taps": row["clicks"], "attention_pauses": row["cursor_pauses"],
-                "avg_attention_pause_ms": 1500 if row["cursor_pauses"] else 0,
-                "dwell_before_tap": row["dwell_before_click"], "scroll_velocity": row["avg_cursor_velocity"]}
-        rows = [{**phone(row), "windows": {key: phone(window) for key, window in row["windows"].items()}} for row in rows]
-    return pd.DataFrame(rows)
-
-
 def continuous_measures(seed, n):
     rng = np.random.default_rng(seed)
     level = rng.uniform(0.05, 0.95, n)

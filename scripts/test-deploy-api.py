@@ -50,7 +50,6 @@ class DeploymentTests(unittest.TestCase):
             "analysis/package.json": '{"name":"fixture-analysis"}\n',
             "analysis/package-lock.json": "{}\n",
             "ml/analyze.py": "revision = 'old'\n",
-            "ml/goal_model.py": "revision = 'old'\n",
             "ml/requirements.txt": "fixture requirements\n",
         }
         for name, value in self.files.items():
@@ -144,7 +143,7 @@ exec /bin/mv "$@"
         self.write(self.root / "ml/obsolete.py", "old module\n")
         result = self.deploy()
         self.assertEqual(result.returncode, 0, result.stderr.decode())
-        for name in ("analysis/extractFeatures.js", "analysis/featureModules/basic.js", "ml/analyze.py", "ml/goal_model.py"):
+        for name in ("analysis/extractFeatures.js", "analysis/featureModules/basic.js", "ml/analyze.py"):
             self.assertIn("'new'", (self.root / name).read_text())
         self.assertFalse((self.root / "ml/obsolete.py").exists())
         self.assertEqual((self.root / ".api-release").read_text(), REVISION + "\n")
@@ -202,7 +201,7 @@ exec /bin/mv "$@"
                 self.assert_unchanged()
 
     def test_incomplete_pipeline_archive_is_rejected(self):
-        for name in ("analysis/extractFeatures.js", "analysis/package-lock.json", "ml/analyze.py", "ml/goal_model.py", "ml/requirements.txt"):
+        for name in ("analysis/extractFeatures.js", "analysis/package-lock.json", "ml/analyze.py", "ml/requirements.txt"):
             with self.subTest(name=name):
                 self.assertNotEqual(self.deploy(archive=self.archive(missing=(name,))).returncode, 0)
                 self.assert_unchanged()
