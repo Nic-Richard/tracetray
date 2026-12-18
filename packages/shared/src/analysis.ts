@@ -63,7 +63,7 @@ function groupLever(found: GoalPatterns | null | undefined, id: number): Visitor
   const rate = (side: { visits: number; reached: number }) => percentage(side.reached / side.visits);
   return {
     short: `${lever.fact} → ${rate(lever.with)} vs ${rate(lever.without)}`,
-    full: `Those who ${lever.fact.charAt(0).toLowerCase()}${lever.fact.slice(1)}: ${rate(lever.with)} reached ${found!.goal}, against ${rate(lever.without)} of the rest of the group`
+    full: `Those who ${lever.fact.charAt(0).toLowerCase()}${lever.fact.slice(1)}: ${rate(lever.with)} ${found!.after_s != null ? "went on to reach" : "reached"} ${found!.goal}, against ${rate(lever.without)} of the rest of the group`
   };
 }
 
@@ -244,12 +244,18 @@ export function traitRows(traits: Trait[]) {
 export const MIN_ANALYSIS_VISITS = 16;
 
 // How each measure reads in a sentence, for visits above and below the median. `none` and `some` replace them when
-/** Plain sentences on what visits that reached the page's goal did differently, before reaching it: clicks, parts of
- * the page reached, read or returned to, and where they came from. Null when nothing held up. */
+/** Plain sentences on what visits still on the page after a set number of seconds had done by then, and how often they
+ * went on to reach the page's goal. Null when nothing held up. Results from before the comparison moved to one moment
+ * have no `after_s` and read as they did. */
 export function goalDrivers(result: AnalysisResult | null | undefined, device: Device): { intro: string | null; lines: string[] } | null {
   const found = deviceAnalysis(result, device)?.goal_patterns;
   if (!found?.patterns.length) return null;
   const rate = (side: { visits: number; reached: number }) => percentage(side.reached / side.visits);
-  const lines = found.patterns.map(p => `${p.fact}: ${rate(p.with)} reached ${found.goal} (${p.with.visits.toLocaleString()} visits), against ${rate(p.without)} for the rest.${p.holds ? "" : " Mostly explained by those visits being longer."}`);
-  return { intro: `${found.visits.toLocaleString()} ${device} visits, ${found.reached.toLocaleString()} reached ${found.goal}. Only what happened before reaching it counts. ${found.tried ? `${found.tried} patterns were checked; these held up after allowing for that.` : ""}`.trim(), lines };
+  const later = found.after_s != null;
+  const lines = found.patterns.map(p => `${p.fact}: ${rate(p.with)} ${later ? "went on to reach" : "reached"} ${found.goal} (${p.with.visits.toLocaleString()} visits), against ${rate(p.without)} for the rest.${p.holds === false ? " Mostly explained by those visits being longer." : ""}`);
+  const checked = found.tried ? ` ${found.tried} patterns were checked; these held up after allowing for that.` : "";
+  const intro = later
+    ? `${found.visits.toLocaleString()} ${device} visits were still on the page after ${found.after_s} seconds, and ${found.reached.toLocaleString()} of them went on to reach ${found.goal}. Each line compares what they had done by then.${checked}`
+    : `${found.visits.toLocaleString()} ${device} visits, ${found.reached.toLocaleString()} reached ${found.goal}. Only what happened before reaching it counts.${checked}`;
+  return { intro, lines };
 }

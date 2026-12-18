@@ -1,5 +1,6 @@
-// Page-level facts that go with reaching a goal, from what happened before it. Each is tested with Benjamini-Hochberg
-// correction and checked against the plainest explanation: longer visits simply do more of everything.
+// Page-level facts that go with reaching a goal. Every visit still on the page at one moment is compared on what it had
+// done by then and on whether it went on to reach the goal, so visits that reach the goal can't look different just
+// because they stop being counted when they do. Each fact is tested with Benjamini-Hochberg correction.
 const { Session, PageShot } = require("../db/models");
 const { clickMatches, formMatches } = require("./goals");
 const { sectionTimes } = require("./sectionAttention");
@@ -15,6 +16,7 @@ const MIN_EACH_SIDE = 30;
 const MIN_DIFFERENCE = 0.05;
 const FALSE_DISCOVERY = 0.05;
 const READ_MS = 10000;
+const LANDMARKS_S = [5, 10, 20, 40, 80];
 const MAX_PATTERNS = 8;
 // Parts nearly every visit reaches tell the owner nothing.
 const MAX_REACH = 0.9;
@@ -25,18 +27,32 @@ function sourceOf(referrer, origin) {
     return name === "no referrer" ? "Came straight to the page, with no referrer" : `Came from ${name}`;
 }
 
-// The visit up to the goal: for click and form goals, everything before the final scroll that brought the goal's
-// button into view. That last approach is part of reaching the goal, not something that led to it.
-function beforeGoal(session, goal, reached) {
-    if (!reached || goal.type === "page") return session;
-    const at = session.events.findIndex(e => clickMatches(goal, e) || formMatches(goal, e));
-    if (at < 0) return session;
-    let end = at;
-    while (end > 0 && session.events[end - 1].type !== "scroll") end--;
-    if (end > 0) end--;
-    const events = session.events.slice(0, end || at);
-    return { ...session, events, end_time: (session.events[end || at] || session.events[at]).timestamp };
+// When the visit reached the goal, in ms from its start. A page goal is reached by leaving for that page, so the visit's end.
+function goalTime(session, goal) {
+    if (goal.type === "click" || goal.type === "form") {
+        const at = session.events.find(e => clickMatches(goal, e) || formMatches(goal, e));
+        if (at) return at.timestamp - session.start_time;
+    }
+    return session.end_time - session.start_time;
 }
+
+// A visit is on the page at a moment if it hasn't ended and hasn't already reached the goal.
+const stillThere = (v, ms) => v.endMs >= ms && !(v.reached && v.goalMs <= ms);
+
+// The moment that leaves the most visits on the thinner side of the comparison, the later one when tied: more has
+// happened by then.
+function chooseLandmark(timed) {
+    let best = null;
+    for (const seconds of LANDMARKS_S) {
+        const present = timed.filter(v => stillThere(v, seconds * 1000));
+        const later = present.filter(v => v.reached).length;
+        const score = Math.min(later, present.length - later);
+        if (score >= MIN_EACH_SIDE && (!best || score >= best.score)) best = { seconds, score, present };
+    }
+    return best;
+}
+
+const upTo = (session, ms) => ({ ...session, events: session.events.filter(e => e.timestamp - session.start_time < ms), end_time: session.start_time + ms });
 
 const sameText = (a, b) => Boolean(a && b) && a.trim().toLowerCase() === b.trim().toLowerCase();
 const sectionAt = (layout, top) => layout?.sections?.find(s => top >= s.top && top < s.bottom) || null;
@@ -58,10 +74,9 @@ function factsOf(session, goal, layout, origin, skipSection) {
         if (clickMatches(goal, e)) continue;
         const target = storedTarget(e);
         if (target?.text || target?.href) {
-            // Links to other pages are grouped by the part of the page they sit in: that part sent people away.
-            const el = layout?.elements?.find(x => (target.text && x.text === target.text) || (!target.text && target.href && x.href === target.href));
-            const leaves = target.tag === "A" && target.href?.startsWith("/") && target.href !== pagePath && el && sectionAt(layout, el.top);
-            facts.add(leaves ? `Left through a link in “${sectionAt(layout, el.top).name}”` : `Clicked “${target.text || target.href}”`);
+            // A link to another page ends the visit, so it can't go on to reach the goal and would only restate that.
+            if (target.tag === "A" && target.href?.startsWith("/") && target.href !== pagePath) continue;
+            facts.add(`Clicked “${target.text || target.href}”`);
         }
         else {
             const py = typeof e.py === "number" ? e.py : typeof e.viewport_midpoint === "number" ? e.viewport_midpoint - (e.viewport_height || 0) / 2 + e.y : null;
@@ -92,33 +107,17 @@ function benjaminiHochberg(rows) {
     return new Set(sorted.slice(0, cutoff + 1));
 }
 
-// Rate difference averaged within quarters of visit length: if the pattern mostly disappears among visits of
-// similar length, length explains it.
-function holdsByLength(visits, fact, raw) {
-    const lengths = visits.map(v => v.ms).sort((a, b) => a - b);
-    const cuts = [0.25, 0.5, 0.75].map(q => lengths[Math.floor(q * (lengths.length - 1))]);
-    const stratum = ms => cuts.filter(c => ms > c).length;
-    let weighted = 0, weight = 0;
-    for (let s = 0; s < 4; s++) {
-        const inStratum = visits.filter(v => stratum(v.ms) === s);
-        const yes = inStratum.filter(v => v.facts.has(fact)), no = inStratum.filter(v => !v.facts.has(fact));
-        if (yes.length < 5 || no.length < 5) continue;
-        const diff = yes.filter(v => v.reached).length / yes.length - no.filter(v => v.reached).length / no.length;
-        weighted += diff * inStratum.length;
-        weight += inStratum.length;
-    }
-    if (!weight) return false;
-    const adjusted = weighted / weight;
-    return Math.sign(adjusted) === Math.sign(raw) && Math.abs(adjusted) >= Math.abs(raw) / 2;
-}
-
-function visitsOf(sessions, goal, layout, origin) {
+function visitsAtLandmark(sessions, goal, layout, origin) {
     const skip = goalSection(goal, layout);
-    return sessions.map(session => {
+    const timed = sessions.map(session => {
         const reached = (session.goal_hits || []).includes(goal.id);
-        const before = beforeGoal(session, goal, reached);
-        return { id: session.session_id, reached, ms: Math.max(0, before.end_time - before.start_time), facts: factsOf(before, goal, layout, origin, skip) };
+        return { session, reached, endMs: session.end_time - session.start_time, goalMs: reached ? goalTime(session, goal) : Infinity };
     });
+    const landmark = chooseLandmark(timed);
+    if (!landmark) return { seconds: null, visits: [] };
+    const ms = landmark.seconds * 1000;
+    const visits = landmark.present.map(v => ({ id: v.session.session_id, reached: v.reached, facts: factsOf(upTo(v.session, ms), goal, layout, origin, skip) }));
+    return { seconds: landmark.seconds, visits };
 }
 
 // Each fact's goal rate with and without it, tested against the pooled rate; empty when either side is too thin.
@@ -144,21 +143,20 @@ function factRows(visits) {
 const sides = row => ({ with: { visits: row.n, reached: row.hits }, without: { visits: row.total - row.n, reached: row.reachedTotal - row.hits } });
 
 function patternsFor(sessions, goal, layout, origin) {
-    const visits = visitsOf(sessions, goal, layout, origin);
+    const { seconds, visits } = visitsAtLandmark(sessions, goal, layout, origin);
     const total = visits.length, reachedTotal = visits.filter(v => v.reached).length;
     const rows = factRows(visits);
     const kept = benjaminiHochberg(rows);
     const patterns = rows.filter(row => kept.has(row) && Math.abs(row.diff) >= MIN_DIFFERENCE)
         .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, MAX_PATTERNS)
-        .map(row => ({ fact: row.fact, ...sides(row), holds: holdsByLength(visits, row.fact, row.diff) }));
-    return { visits: total, reached: reachedTotal, tried: rows.length, patterns };
+        .map(row => ({ fact: row.fact, ...sides(row) }));
+    return { visits: total, reached: reachedTotal, after_s: seconds, tried: rows.length, patterns };
 }
 
 /** Within each group, the fact that goes most with reaching the goal more often: what to put in that group's path.
- * Tested across all groups together at the same false discovery rate, and dropped when visit length explains it.
- * Leaving through a link can't be a lever: the visit ends there, so it never reaches the goal. */
+ * Tested across all groups together at the same false discovery rate. */
 function leversFor(sessions, groups, goal, layout, origin) {
-    const visits = visitsOf(sessions, goal, layout, origin);
+    const { visits } = visitsAtLandmark(sessions, goal, layout, origin);
     const byGroup = new Map();
     for (const v of visits) {
         const id = groups[v.id];
@@ -169,8 +167,8 @@ function leversFor(sessions, groups, goal, layout, origin) {
     const rows = [...byGroup].flatMap(([id, members]) => factRows(members).map(row => ({ ...row, id })));
     const kept = benjaminiHochberg(rows);
     const out = {};
-    for (const row of rows.filter(r => kept.has(r) && r.diff >= MIN_DIFFERENCE && !r.fact.startsWith("Left through")).sort((a, b) => b.diff - a.diff)) {
-        if (out[row.id] || !holdsByLength(byGroup.get(row.id), row.fact, row.diff)) continue;
+    for (const row of rows.filter(r => kept.has(r) && r.diff >= MIN_DIFFERENCE).sort((a, b) => b.diff - a.diff)) {
+        if (out[row.id]) continue;
         out[row.id] = { fact: row.fact, ...sides(row) };
     }
     return out;

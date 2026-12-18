@@ -508,7 +508,9 @@ export interface GoalPatterns {
   visits: number;
   reached: number;
   tried?: number;
-  patterns: { fact: string; with: { visits: number; reached: number }; without: { visits: number; reached: number }; holds: boolean }[];
+  /** The moment visits were compared at; absent in results from before the comparison moved to one moment. */
+  after_s?: number | null;
+  patterns: { fact: string; with: { visits: number; reached: number }; without: { visits: number; reached: number }; holds?: boolean }[];
   /** Per group id, the fact within that group most tied to reaching the goal, when one held up. */
   levers?: Record<string, { fact: string; with: { visits: number; reached: number }; without: { visits: number; reached: number } }>;
 }

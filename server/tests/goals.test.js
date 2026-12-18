@@ -61,7 +61,9 @@ test("goal input is checked and cleaned, and only match or page changes need pas
 
 test("before-and-after only calls a goal change once it's unlikely to be chance", () => {
     const { goalVerdict } = require("../src/lib/compare");
-    const side = (visits, goalReached) => ({ visits, goalReached });
+    // The same figures spread evenly over 14 days, so the day-level check agrees with the visit totals.
+    const side = (visits, goalReached) => ({ visits, goalReached,
+        daily: Array.from({ length: 14 }, (_, i) => ({ visits: visits / 14, reached: Math.floor(goalReached * (i + 1) / 14) - Math.floor(goalReached * i / 14) })) });
     assert.equal(goalVerdict(side(400, 8), side(400, 14)), "unclear");
     assert.equal(goalVerdict(side(1000, 40), side(1000, 75)), "better");
     assert.equal(goalVerdict(side(1000, 75), side(1000, 40)), "worse");

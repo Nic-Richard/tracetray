@@ -84,9 +84,11 @@ function comparisons() {
     const lib = load("lib/compare.js", {
         "../db/models": { Session: { async aggregate(pipeline) {
             queries.push(pipeline[0].$match);
-            return [{ visits: 1000, mobile: 0, engaged: 400, duration: 10000, actions: 2, depth: 0.5, reached: queries.length % 2 ? 100 : 300 }];
+            const reached = queries.length % 2 ? 100 : 300;
+            return [{ total: [{ visits: 1000, mobile: 0, engaged: 400, duration: 10000, actions: 2, depth: 0.5, reached }],
+                daily: Array.from({ length: 14 }, (_, i) => ({ visits: 70, reached: Math.round(reached / 14) + (i % 2 ? 1 : -1) })) }];
         } }, AnalysisResult: { findOne() { throw new Error("Linked follow-ups must not use overlapping group snapshots"); } } },
-        "./groupShifts": { groupShares: () => null }, "./tracking": { ENGAGED: {} }
+        "./groupShifts": { groupShares: () => null }, "./tracking": { ENGAGED: {} }, "./pvalue": require("../src/lib/pvalue")
     });
     return { lib, queries };
 }
@@ -119,9 +121,16 @@ test("comparisons exclude the change day, use complete UTC days and pin the devi
     assert.equal(queries[5].start_time.$lt, at("2026-10-16"));
 });
 
+const days = (rates, visits = 70) => rates.map(rate => ({ visits, reached: Math.round(rate * visits) }));
+const side = rates => {
+    const daily = days(rates);
+    return { visits: daily.reduce((sum, d) => sum + d.visits, 0), goalReached: daily.reduce((sum, d) => sum + d.reached, 0), daily };
+};
+const steady = rate => Array.from({ length: 14 }, (_, i) => rate + (i % 2 ? 0.01 : -0.01));
+
 test("goal uncertainty handles zero/all conversions and insufficient visits", () => {
     const { lib } = comparisons();
-    const row = (goalReached, visits = 1000) => ({ goalReached, visits });
+    const row = (goalReached, visits = 1000, daily = days(steady(goalReached / visits))) => ({ goalReached, visits, daily });
     assert.equal(lib.goalVerdict(row(100), row(300)), "better");
     assert.equal(lib.goalVerdict(row(300), row(100)), "worse");
     assert.equal(lib.goalVerdict(row(100), row(100)), "same");
@@ -134,6 +143,48 @@ test("goal uncertainty handles zero/all conversions and insufficient visits", ()
     }
 });
 
+test("a difference the visits alone would call clear isn't called one when the days don't back it up", () => {
+    const { lib } = comparisons();
+    const before = side([...Array(7).fill(0.02), ...Array(7).fill(0.3)]);
+    const after = side([...Array(7).fill(0.05), ...Array(7).fill(0.35)]);
+    assert.ok(lib.goalDifferenceInterval(before, after)[0] > 0, "the visit-level interval alone says better");
+    assert.equal(lib.goalVerdict(before, after), "same");
+});
+
+function generator(seed) {
+    let a = seed;
+    return () => {
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// Each day has its own conversion rate, as it does when the same people come back and behave alike.
+function period(random, rate) {
+    const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    return Array.from({ length: 14 }, () => {
+        const dayRate = Math.min(0.9, rate * Math.exp(0.35 * normal()));
+        let reached = 0;
+        for (let i = 0; i < 70; i++) if (random() < dayRate) reached++;
+        return { visits: 70, reached };
+    });
+}
+const total = daily => ({ daily, visits: daily.reduce((sum, d) => sum + d.visits, 0), goalReached: daily.reduce((sum, d) => sum + d.reached, 0) });
+
+test("with returning visitors, no real change is called one in 6% of runs or fewer, and a clear one is found", () => {
+    const { lib } = comparisons();
+    const runs = 300;
+    let falseVerdicts = 0, found = 0;
+    for (let seed = 1; seed <= runs; seed++) {
+        const random = generator(seed);
+        if (lib.goalVerdict(total(period(random, 0.1)), total(period(random, 0.1))) !== "same") falseVerdicts++;
+        if (lib.goalVerdict(total(period(random, 0.1)), total(period(random, 0.18))) === "better") found++;
+    }
+    assert.ok(falseVerdicts / runs <= 0.06, `${falseVerdicts} of ${runs} runs called a change that wasn't there`);
+    assert.ok(found / runs >= 0.8, `found a clear change in ${found} of ${runs} runs`);
+});
 function routes({ owned = true, saved = analysis(), selectedGoal = goal, locked = false, plan = true } = {}) {
     const handlers = new Map(), queries = [];
     const site = { key: "tt", goals: [selectedGoal], page_changes: [] };

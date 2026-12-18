@@ -40,7 +40,7 @@ test("sources read as places, and links within the site as pages", () => {
     assert.equal(sourceOf("", "https://shop.example"), "Came straight to the page, with no referrer");
 });
 
-test("goal patterns leave out the goal's own button and the approach to it", () => {
+test("goal patterns leave out the goal's own button, the approach to it and links that end the visit", () => {
     const goal = { id: "cart", name: "Added to cart", type: "click", match: { text: "Add to cart" } };
     const layout = { height: 2400, sections, elements: [{ tag: "BUTTON", text: "Add to cart", top: 400 }, { tag: "A", text: "Other pack", href: "/products/other", top: 1700 }], media: [] };
     const sessions = Array.from({ length: 200 }, (_, i) => {
@@ -51,7 +51,7 @@ test("goal patterns leave out the goal's own button and the approach to it", () 
         return { start_time: 0, end_time: 20000, referrer: "", page_path: "/products/this", events, goal_hits: buys ? ["cart"] : [] };
     });
     const { patterns } = patternsFor(sessions, goal, layout, "https://shop.example");
-    assert.ok(patterns.some(p => p.fact === "Left through a link in “More”" && p.with.reached === 0));
+    assert.ok(!patterns.some(p => /Left through|Other pack/.test(p.fact)), "leaving through a link ends the visit, so it isn't a fact about reaching the goal");
     assert.ok(!patterns.some(p => p.fact.includes("“Top”")));
     assert.ok(!patterns.some(p => p.fact.startsWith("Came back to")));
 });

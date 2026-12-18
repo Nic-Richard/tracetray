@@ -1,0 +1,55 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { patternsFor } = require("../src/lib/goalPatterns");
+
+const goal = { id: "cart", name: "Added to cart", type: "click", match: { text: "Add to cart" } };
+const sections = [{ name: "Top", top: 0, bottom: 800 }, { name: "Reviews", top: 800, bottom: 1600 }, { name: "More", top: 1600, bottom: 2400 }];
+const layout = { height: 2400, sections, elements: [{ tag: "BUTTON", text: "Add to cart", top: 1900 }, { tag: "BUTTON", text: "Size guide", top: 900 }], media: [] };
+
+function generator(seed) {
+    let a = seed;
+    const random = () => {
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return { random, exponential: mean => -mean * Math.log(1 - random()) };
+}
+
+// Visits of varied patience. What a visit does and whether it reaches the goal are independent, unless `boost` makes
+// the goal that many times likelier per second once the size guide has been opened, which 40% of visits do early.
+function sessions(seed, count, boost = 1) {
+    const { random, exponential } = generator(seed);
+    return Array.from({ length: count }, (_, i) => {
+        const patience = 6000 + exponential(25000);
+        const guideAt = random() < 0.4 ? exponential(3000) : Infinity, reviewsAt = exponential(10000);
+        let goalAt = exponential(60000);
+        if (boost > 1 && goalAt > guideAt) goalAt = guideAt + exponential(60000 / boost);
+        const reached = goalAt < patience;
+        const end = reached ? goalAt + 500 : patience;
+        const events = [{ type: "page_load", page_height: 2400, viewport_height: 800, timestamp: 0 }];
+        if (reviewsAt < end) events.push({ type: "scroll", to: 800, timestamp: reviewsAt });
+        if (guideAt < end) events.push({ type: "click", tag: "BUTTON", target: { tag: "BUTTON", text: "Size guide" }, timestamp: guideAt });
+        if (reached) events.push({ type: "click", tag: "BUTTON", target: { tag: "BUTTON", text: "Add to cart" }, timestamp: goalAt });
+        return { session_id: `s${seed}-${i}`, start_time: 0, end_time: end, referrer: random() < 0.3 ? "https://www.google.com/" : "", page_path: "/p", events, goal_hits: reached ? ["cart"] : [] };
+    });
+}
+
+const runs = 120;
+
+test("facts unrelated to the goal are reported in 7% of runs or fewer, however visits differ in length", () => {
+    let false_findings = 0;
+    for (let seed = 1; seed <= runs; seed++) {
+        if (patternsFor(sessions(seed, 600), goal, layout, "https://shop.example").patterns.length) false_findings++;
+    }
+    assert.ok(false_findings / runs <= 0.07, `${false_findings} of ${runs} runs reported a fact`);
+});
+
+test("a fact that really raises the chance of the goal is found in 90% of runs or more", () => {
+    let found = 0;
+    for (let seed = 1; seed <= runs; seed++) {
+        if (patternsFor(sessions(seed + 1000, 600, 4), goal, layout, "https://shop.example").patterns.some(p => p.fact === "Clicked “Size guide”")) found++;
+    }
+    assert.ok(found / runs >= 0.9, `found in ${found} of ${runs} runs`);
+});

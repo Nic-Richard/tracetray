@@ -40,7 +40,17 @@ test("a renamed group with the same share is not reported as a shift", () => {
     after.interpretation = { cluster_stories: { 0: { headline: "Quick deciders" }, 1: { headline: "Header scanners" } } };
     assert.equal(biggestShift(before, after, 0.1), null);
     after.clusters[1].n = 10;
+    assert.equal(biggestShift(before, after, 0.1), null, "a gap between two runs isn't reported unless the shift test found it");
+    after.shifts = { groups: { 1: { event: "shrank" } } };
     assert.equal(biggestShift(before, after, 0.1).group, "Header scanners");
+});
+
+test("a page going from no reliable groups to some isn't reported as every group growing from nothing", () => {
+    const none = { ...analysis("2026-10-05", []), structure: "none", clusters: [] };
+    const some = analysis("2026-10-12", [group(0, 60, 2, 0.4, 0.5), group(1, 40, 0.2, 0.9, 1.5)]);
+    some.shifts = { groups: { 0: { event: "appeared" }, 1: { event: "appeared" } } };
+    assert.equal(biggestShift(none, some, 0.1), null);
+    assert.equal(biggestShift(some, none, 0.1), null);
 });
 
 test("a tracked group keeps its name while it still roughly fits", () => {

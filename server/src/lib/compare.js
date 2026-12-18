@@ -1,15 +1,18 @@
 const { Session, AnalysisResult } = require("../db/models");
 const { groupShares } = require("./groupShifts");
 const { ENGAGED } = require("./tracking");
+const { permutationP } = require("./pvalue");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_DAYS = 14;
 const MAX_VISIT_MS = 30 * 60 * 1000;
 const MIN_GOAL_REACHED = 30;
+const MIN_DAY_VISITS = 5;
+const MIN_DAYS = 7;
 const MAX_ACTIONS = 1000;
 
 async function windowMeasures(siteKey, page, from, to, goalId = null, device = null) {
-    const [row] = await Session.aggregate([
+    const [{ total: [row], daily }] = await Session.aggregate([
         { $match: { site_key: siteKey, ...(page ? { page } : {}), ...(device ? { device_type: device === "mobile" ? "mobile" : { $ne: "mobile" } } : {}),
             end_time: { $ne: null }, start_time: { $gte: from, $lt: to } } },
         { $project: {
@@ -18,9 +21,10 @@ async function windowMeasures(siteKey, page, from, to, goalId = null, device = n
             duration: { $min: [{ $ifNull: ["$summary.duration_ms", 0] }, MAX_VISIT_MS] },
             actions: { $min: [MAX_ACTIONS, { $add: [{ $ifNull: ["$summary.clicks", 0] }, { $ifNull: ["$summary.taps", 0] }] }] },
             depth: { $ifNull: ["$max_scroll_depth", { $max: { $map: { input: { $filter: { input: { $ifNull: ["$events", []] }, cond: { $eq: ["$$this.type", "scroll"] } } }, in: "$$this.scroll_depth" } } }] },
-            reached: { $cond: [{ $in: [goalId, { $ifNull: ["$goal_hits", []] }] }, 1, 0] }
+            reached: { $cond: [{ $in: [goalId, { $ifNull: ["$goal_hits", []] }] }, 1, 0] },
+            day: { $floor: { $divide: [{ $subtract: ["$start_time", from] }, DAY_MS] } }
         } },
-        { $group: {
+        { $facet: { total: [{ $group: {
             _id: null,
             visits: { $sum: 1 },
             mobile: { $sum: "$mobile" },
@@ -29,10 +33,10 @@ async function windowMeasures(siteKey, page, from, to, goalId = null, device = n
             actions: { $avg: "$actions" },
             depth: { $avg: "$depth" },
             reached: { $sum: "$reached" }
-        } }
+        } }], daily: [{ $group: { _id: "$day", visits: { $sum: 1 }, reached: { $sum: "$reached" } } }] } }
     ]);
     const days = (to - from) / DAY_MS;
-    if (!row) return { visits: 0, visitsPerDay: 0, engaged: null, timeOnPage: null, actionsPerVisit: null, scrollDepth: null, phoneShare: null, goalReached: 0 };
+    if (!row) return { visits: 0, visitsPerDay: 0, engaged: null, timeOnPage: null, actionsPerVisit: null, scrollDepth: null, phoneShare: null, goalReached: 0, daily: [] };
     return {
         visits: row.visits,
         visitsPerDay: row.visits / days,
@@ -41,7 +45,8 @@ async function windowMeasures(siteKey, page, from, to, goalId = null, device = n
         actionsPerVisit: row.actions,
         scrollDepth: typeof row.depth === "number" ? row.depth : null,
         phoneShare: row.mobile / row.visits,
-        goalReached: row.reached
+        goalReached: row.reached,
+        daily: daily.map(d => ({ visits: d.visits, reached: d.reached }))
     };
 }
 
@@ -60,10 +65,19 @@ function goalDifferenceInterval(before, after) {
     return [a - b - Math.hypot(a - al, bu - b), a - b + Math.hypot(au - a, b - bl)];
 }
 
+// Repeat visitors make visits within a day alike, so the interval above is too confident. A difference only counts
+// when the days after the change also differ from the days before it.
+function holdsByDay(before, after) {
+    const rates = side => (side.daily || []).filter(d => d.visits >= MIN_DAY_VISITS).map(d => d.reached / d.visits);
+    const then = rates(before), now = rates(after);
+    return then.length >= MIN_DAYS && now.length >= MIN_DAYS && permutationP(then, now) <= 0.05;
+}
+
 function goalVerdict(before, after) {
     if (before.goalReached + after.goalReached < MIN_GOAL_REACHED || before.visits < 30 || after.visits < 30) return "unclear";
     const [lower, upper] = goalDifferenceInterval(before, after);
-    return lower > 0 ? "better" : upper < 0 ? "worse" : "same";
+    if (lower > 0 || upper < 0) return holdsByDay(before, after) ? (lower > 0 ? "better" : "worse") : "same";
+    return "same";
 }
 
 async function compareAroundChange(siteKey, page, changedOn, now = Date.now(), goal = null, device = null) {

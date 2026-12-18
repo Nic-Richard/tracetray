@@ -118,16 +118,23 @@ test("a group's age reads New, Since a date, or nothing on its first tracked ana
   assert.equal(visitorTypes(result, "desktop")[1].age, null);
 });
 
-test("goal patterns read as plain sentences, and say when visit length explains them", () => {
+test("goal patterns read as plain sentences, and older results keep their own wording", () => {
   const result = fixture();
-  result.goal_patterns = { goal: "Added to cart", visits: 900, reached: 200, tried: 14, patterns: [
-    { fact: "Clicked “Size guide”", with: { visits: 300, reached: 120 }, without: { visits: 600, reached: 80 }, holds: true },
-    { fact: "Came back to “What hikers say”", with: { visits: 100, reached: 40 }, without: { visits: 800, reached: 160 }, holds: false }
+  result.goal_patterns = { goal: "Added to cart", visits: 900, reached: 200, tried: 14, after_s: 10, patterns: [
+    { fact: "Clicked “Size guide”", with: { visits: 300, reached: 120 }, without: { visits: 600, reached: 80 } }
   ] };
   const drivers = goalDrivers(result, "desktop");
-  assert.match(drivers.intro, /900 desktop visits, 200 reached Added to cart/);
+  assert.match(drivers.intro, /900 desktop visits were still on the page after 10 seconds, and 200 of them went on to reach Added to cart/);
   assert.match(drivers.intro, /14 patterns were checked/);
-  assert.deepEqual(drivers.lines, [
+  assert.deepEqual(drivers.lines, ["Clicked “Size guide”: 40% went on to reach Added to cart (300 visits), against 13% for the rest."]);
+  delete result.goal_patterns.after_s;
+  result.goal_patterns.patterns = [
+    { fact: "Clicked “Size guide”", with: { visits: 300, reached: 120 }, without: { visits: 600, reached: 80 }, holds: true },
+    { fact: "Came back to “What hikers say”", with: { visits: 100, reached: 40 }, without: { visits: 800, reached: 160 }, holds: false }
+  ];
+  const older = goalDrivers(result, "desktop");
+  assert.match(older.intro, /900 desktop visits, 200 reached Added to cart/);
+  assert.deepEqual(older.lines, [
     "Clicked “Size guide”: 40% reached Added to cart (300 visits), against 13% for the rest.",
     "Came back to “What hikers say”: 40% reached Added to cart (100 visits), against 20% for the rest. Mostly explained by those visits being longer."
   ]);
