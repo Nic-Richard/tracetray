@@ -75,9 +75,10 @@ async function bulkMark(siteKey, marks) {
 }
 
 // Rebuilds one goal's daily counts from the marked visits, for days from `fromDay` on (all days when null).
-async function recountGoal(siteKey, goalId, fromDay = null) {
+// With `keep`, counts only go up: days whose visits have since been deleted keep what they had.
+async function recountGoal(siteKey, goalId, fromDay = null, { keep = false } = {}) {
     const days = fromDay ? { day: { $gte: fromDay } } : {};
-    await PageDay.updateMany({ site_key: siteKey, ...days, [`goals.${goalId}`]: { $exists: true } }, { $unset: { [`goals.${goalId}`]: "" } });
+    if (!keep) await PageDay.updateMany({ site_key: siteKey, ...days, [`goals.${goalId}`]: { $exists: true } }, { $unset: { [`goals.${goalId}`]: "" } });
     const rows = await Session.aggregate([
         { $match: { site_key: siteKey, goal_hits: goalId, page: { $ne: null }, page_path: { $ne: null } } },
         { $group: {
@@ -88,16 +89,33 @@ async function recountGoal(siteKey, goalId, fromDay = null) {
     let ops = [];
     for (const row of rows) {
         if (fromDay && row._id.day < fromDay) continue;
-        ops.push({ updateOne: { filter: { site_key: siteKey, page: row._id.page, path: row._id.path, day: row._id.day }, update: { $set: { [`goals.${goalId}`]: row.n } } } });
+        ops.push({ updateOne: { filter: { site_key: siteKey, page: row._id.page, path: row._id.path, day: row._id.day }, update: { [keep ? "$max" : "$set"]: { [`goals.${goalId}`]: row.n } } } });
         if (ops.length >= BATCH) { await PageDay.bulkWrite(ops, { ordered: false }); ops = []; }
     }
     if (ops.length) await PageDay.bulkWrite(ops, { ordered: false });
 }
 
+// Takes a goal off the visits and days its page list no longer covers.
+async function dropUncovered(siteKey, goal) {
+    let ids = [];
+    const pull = async () => { if (ids.length) await Session.updateMany({ _id: { $in: ids } }, { $pull: { goal_hits: goal.id } }); ids = []; };
+    for await (const s of Session.find({ site_key: siteKey, goal_hits: goal.id }, { page: 1, page_path: 1 }).lean().cursor()) {
+        if (!appliesTo(goal, s)) ids.push(s._id);
+        if (ids.length >= BATCH) await pull();
+    }
+    await pull();
+    for await (const row of PageDay.find({ site_key: siteKey, [`goals.${goal.id}`]: { $exists: true } }, { page: 1, path: 1 }).lean().cursor()) {
+        if (!appliesTo(goal, { page: row.page, page_path: row.path })) await PageDay.updateOne({ _id: row._id }, { $unset: { [`goals.${goal.id}`]: "" } });
+    }
+}
+
 // Applies a goal to stored visits: clicks and forms back 90 days (how long event detail is kept), pages and attention
 // back 13 months.
 async function backfillGoal(siteKey, goal, now = Date.now()) {
-    await Session.updateMany({ site_key: siteKey, goal_hits: goal.id }, { $pull: { goal_hits: goal.id } });
+    // Many visits can't be checked again (summary only, or events trimmed), so their marks only go when what
+    // counts as reaching the goal has changed.
+    if (goal.backfill_reset) await Session.updateMany({ site_key: siteKey, goal_hits: goal.id }, { $pull: { goal_hits: goal.id } });
+    else await dropUncovered(siteKey, goal);
     const marks = new Map();
     if (goal.type === "click" || goal.type === "form") {
         const cursor = Session.aggregate([
@@ -124,14 +142,17 @@ async function backfillGoal(siteKey, goal, now = Date.now()) {
         flush();
     }
     await bulkMark(siteKey, marks);
-    await recountGoal(siteKey, goal.id);
+    await recountGoal(siteKey, goal.id, null, { keep: !goal.backfill_reset });
     return marks.size;
 }
 
 async function setBackfillState(siteKey, goalId, state) {
     await Account.updateOne(
         { "sites.key": siteKey },
-        { $set: { "sites.$[s].goals.$[g].backfill": state, "sites.$[s].goals.$[g].backfill_at": new Date() } },
+        {
+            $set: { "sites.$[s].goals.$[g].backfill": state, "sites.$[s].goals.$[g].backfill_at": new Date() },
+            ...(state === "done" ? { $unset: { "sites.$[s].goals.$[g].backfill_reset": "" } } : {})
+        },
         { arrayFilters: [{ "s.key": siteKey }, { "g.id": goalId }] }
     );
 }
