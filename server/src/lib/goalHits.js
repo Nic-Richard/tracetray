@@ -19,7 +19,13 @@ async function markHits(siteKey, sessionId, goalIds, { page, path, startTime }) 
             { $addToSet: { goal_hits: id } }
         );
         if (added.modifiedCount && page && path) {
-            await PageDay.updateOne({ site_key: siteKey, page, path, day: dayOf(startTime) }, { $inc: { [`goals.${id}`]: 1 } });
+            try {
+                await PageDay.updateOne({ site_key: siteKey, page, path, day: dayOf(startTime) }, { $inc: { [`goals.${id}`]: 1 } });
+            } catch (err) {
+                // Unmarked again, or a retry would skip it and the day would stay one short.
+                await Session.updateOne({ site_key: siteKey, session_id: sessionId }, { $pull: { goal_hits: id } });
+                throw err;
+            }
         }
     }
 }

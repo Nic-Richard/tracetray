@@ -25,6 +25,27 @@ function countSession({ siteKey, page, path, startTime, deviceType, clicks = 0, 
     );
 }
 
+// Counts owed to the daily rows stay on the visit until they're written, so a retried batch can finish the job.
+// Claiming them first means two deliveries of one batch can't both count them.
+async function countPending(siteKey, sessionId) {
+    const visit = await Session.findOneAndUpdate(
+        { site_key: siteKey, session_id: sessionId, $or: [{ uncounted: true }, { uncounted_clicks: { $gt: 0 } }] },
+        { $unset: { uncounted: 1, uncounted_clicks: 1 } },
+        { projection: { _id: 0, page: 1, page_path: 1, start_time: 1, device_type: 1, uncounted: 1, uncounted_clicks: 1 } }
+    ).lean();
+    if (!visit) return;
+    const clicks = visit.uncounted_clicks || 0;
+    try {
+        await countSession({ siteKey, page: visit.page, path: visit.page_path, startTime: visit.start_time, deviceType: visit.device_type, clicks, newSession: !!visit.uncounted });
+    } catch (err) {
+        await Session.updateOne(
+            { site_key: siteKey, session_id: sessionId },
+            { ...(visit.uncounted ? { $set: { uncounted: true } } : {}), ...(clicks ? { $inc: { uncounted_clicks: clicks } } : {}) }
+        );
+        throw err;
+    }
+}
+
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 async function pageMembers(siteKey, page, { q = "", sort = "sessions", offset = 0, limit = 25, days = null, from = null, to = null } = {}) {
@@ -153,4 +174,4 @@ async function regroupSite(siteKey, rules) {
     return changed;
 }
 
-module.exports = { countSession, pageMembers, groupSizes, knownPaths, regroupSite, regroupDays, dayOf };
+module.exports = { countSession, countPending, pageMembers, groupSizes, knownPaths, regroupSite, regroupDays, dayOf };

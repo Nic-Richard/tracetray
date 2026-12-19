@@ -8,6 +8,11 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7.0.14
+        ports:
+          - 27017:27017
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -26,6 +31,7 @@ jobs:
       - run: npm test --prefix server
         env:
           TRACKER_TEST_BROWSER: /usr/bin/google-chrome
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017
       - run: bash -n scripts/deploy-api-remote.sh
       - run: npm ci
       - name: Dashboard types and build

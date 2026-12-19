@@ -127,9 +127,11 @@ npm test --prefix server
 ```
 
 GitHub Actions also checks JavaScript and Python syntax on pushes to main and pull requests.
-The regression tests use local fixtures and child processes; they do not call paid APIs or
-connect to MongoDB. Each extraction or clustering process has a five-minute timeout, and
+The regression tests use local fixtures and child processes and don't call paid APIs. Each extraction or clustering process has a five-minute timeout, and
 failed extraction stops the analysis before any old dataset can be reused.
+
+Tests that need a database (`server/tests/*.db.test.js`) are skipped unless `TEST_MONGODB_URI` points at a throwaway
+MongoDB. Each creates its own database and drops it afterwards.
 
 ## Requirements
 

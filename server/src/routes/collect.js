@@ -5,7 +5,7 @@ const { ensureAccountSites } = require("../lib/siteAccount");
 const { normalizeTrackingDomain, visitTime, inVisitRange, cleanSummary, cleanReferrer, isBot } = require("../lib/tracking");
 const logger = require("../lib/logger");
 const { groupPage } = require("../lib/pageGroups");
-const { countSession } = require("../lib/pageDays");
+const { countPending } = require("../lib/pageDays");
 const { overVisitAllowance } = require("../lib/limits");
 const { detailRate, inSample } = require("../lib/sampling");
 const { markBatch, markAttention } = require("../lib/goalHits");
@@ -163,6 +163,8 @@ router.post("/collect", async (req, res) => {
         if (depths.length) highest.max_scroll_depth = Math.max(...depths);
         if (Number.isFinite(data.visible_ms)) highest.visible_ms = Math.min(MAX_VISIBLE_MS, Math.max(0, Math.min(data.visible_ms, (endTime ?? now) - startTime + 1000)));
         const batch = Number.isInteger(data.batch) && data.batch > 0 && data.batch <= MAX_BATCH_NUMBER ? data.batch : null;
+        const clicks = events.filter(e => e.type === "click" || e.type === "tap").length;
+        const ending = { end_time: endTime, summary: cleanSummary(data.summary, (endTime ?? now) - startTime + 1000) };
         // A batch already stored matches nothing, so its insert hits the unique index.
         const save = () => Session.updateOne(
             { site_key: siteKey, session_id: sessionId, ...(batch ? { batches: { $ne: batch } } : {}) },
@@ -174,18 +176,23 @@ router.post("/collect", async (req, res) => {
                     referrer: cleanReferrer(data.referrer),
                     page,
                     page_path: path,
-                    end_time: endTime,
-                    summary: cleanSummary(data.summary, (endTime ?? now) - startTime + 1000),
+                    ...(batch ? {} : ending),
                     detailed,
                     updated_at: Date.now()
                 },
-                $setOnInsert: { visitor_id: visitorId, start_time: startTime, clock_offset: clockOffset },
+                $setOnInsert: { visitor_id: visitorId, start_time: startTime, clock_offset: clockOffset, uncounted: true },
+                ...(clicks ? { $inc: { uncounted_clicks: clicks } } : {}),
                 // A positive $slice keeps a session's first events and drops anything past the cap.
                 $push: { events: { $each: keptEvents, $slice: MAX_SESSION_EVENTS } },
                 ...(batch ? { $addToSet: { batches: batch } } : {})
             },
             { upsert: true }
         );
+        // A retried batch can arrive after later ones, and its end and summary are older than theirs.
+        const finish = async () => {
+            if (!batch || endTime === undefined) return;
+            await Session.updateOne({ site_key: siteKey, session_id: sessionId, batches: { $not: { $gt: batch } } }, { $set: ending });
+        };
         const mark = async isNew => {
             // Goals read every event in the batch, so visits past the plan's allowance still count.
             // They match the unmasked events, and only the IDs of goals reached are stored from them.
@@ -202,22 +209,21 @@ router.post("/collect", async (req, res) => {
                 write = await save();
             } catch (again) {
                 if (again?.code !== 11000) throw again;
-                // The first delivery can fail after saving, and marking twice is harmless.
+                // The first delivery can fail after saving, so whatever it didn't get to is done now.
+                await finish();
+                await countPending(siteKey, sessionId);
                 await mark(true);
                 return res.sendStatus(200);
             }
         }
 
+        await finish();
         if (endTime === undefined) {
             const latest = events.reduce((max, e) => (e.timestamp <= now + ACTIVITY_SLACK_MS ? Math.max(max, e.timestamp) : max), 0);
             if (latest) await Session.updateOne({ site_key: siteKey, session_id: sessionId, end_time: { $type: "number", $lt: latest } }, { $unset: { end_time: 1 } });
         }
 
-        await countSession({
-            siteKey, page, path, startTime, deviceType,
-            clicks: events.filter(e => e?.type === "click" || e?.type === "tap").length,
-            newSession: write.upsertedCount === 1
-        });
+        if (write.upsertedCount === 1 || clicks) await countPending(siteKey, sessionId);
 
         await mark(write.upsertedCount === 1);
 
