@@ -45,7 +45,7 @@ export interface ComparisonRow {
   share?: boolean;
 }
 export const COMPARISON_ROWS: ComparisonRow[] = [
-  { key: "visitsPerDay", label: "Visits a day", format: value => value.toFixed(value >= 10 ? 0 : 1) },
+  { key: "visitsPerDay", label: "Visits a day", format: value => value >= 10 ? Math.round(value).toLocaleString("en") : value.toFixed(1) },
   { key: "engaged", label: "Engaged visits", format: value => `${Math.round(value * 100)}%`, share: true },
   { key: "actionsPerVisit", label: "Clicks or taps per visit", format: value => value.toFixed(2) },
   { key: "scrollDepth", label: "Scroll depth", format: value => `${Math.round(value * 100)}%`, share: true },

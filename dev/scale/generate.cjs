@@ -138,6 +138,7 @@ async function main() {
     await timed("build indexes", () => Promise.all(Object.values(mongoose.models).map(model => model.syncIndexes())));
     for (const s of world.SITES) await timed(`daily counts, ${s.name}`, () => rebuildSite(s.key, world.GROUPS));
     await timed("daily counts, other customers", async () => { for (const s of others) await rebuildSite(s.key, world.GROUPS); });
+    await timed("analyses", require("./analyse.cjs"));
     const visits = await Session.estimatedDocumentCount();
     await db.collection("scale_meta").insertOne({ built_at: new Date(now), scale: SCALE, visits, times });
     console.log(`done: ${visits.toLocaleString("en-CA")} visits`);

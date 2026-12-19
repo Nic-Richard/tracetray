@@ -22,10 +22,11 @@ export default function SiteFlow({ flow }: { flow: SiteFlowData }) {
   const [tip, setTip] = useState<{ x: number; y: number; title: string; text: string } | null>(null);
 
   useEffect(() => {
+    if (!box.current) return;
     const observer = new ResizeObserver(([entry]) => setWidth(Math.max(MIN_WIDTH, Math.round(entry.contentRect.width))));
-    observer.observe(box.current!);
+    observer.observe(box.current);
     return () => observer.disconnect();
-  }, []);
+  }, [flow.routes.length > 0]);
 
   const layout = useMemo(() => {
     const routes = flow.routes.map(route => {

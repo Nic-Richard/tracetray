@@ -34,8 +34,8 @@ function script(name) {
                 { id: "demo-cart", name: "Added to cart", type: "click", match: { text: "Add to cart", tag: "BUTTON" }, pages: [PRODUCT], target: 0.3, backfill: "done", created_at: now },
                 { id: "demo-shop", name: "Shop hiking packs", type: "click", match: { text: "Shop hiking packs" }, pages: [`${ORIGIN}/`], target: null, backfill: "done", created_at: now },
                 { id: "demo-checkout", name: "Started checkout", type: "click", match: { text: "Checkout", tag: "BUTTON" }, pages: [`${ORIGIN}/cart`], target: null, backfill: "done", created_at: now },
-                { id: "demo-pay", name: "Paid", type: "click", match: { text: "Pay now", tag: "BUTTON" }, pages: [`${ORIGIN}/checkout`], target: 0.85, backfill: "done", created_at: now },
-                { id: "demo-order", name: "Reached the thank-you page", type: "page", match: { page: `${ORIGIN}/checkout/done` }, pages: [PRODUCT], target: null, backfill: "done", created_at: now }
+                { id: "demo-pay", name: "Paid", type: "page", match: { page: `${ORIGIN}/checkout/done` }, pages: [`${ORIGIN}/checkout`], target: 0.85, backfill: "done", created_at: now },
+                { id: "demo-order", name: "Order placed", type: "page", match: { page: `${ORIGIN}/checkout/done` }, pages: [PRODUCT], target: null, backfill: "done", created_at: now }
             ],
             main_goals: [{ page: PRODUCT, goal: "demo-cart" }, { page: `${ORIGIN}/`, goal: "demo-shop" }, { page: `${ORIGIN}/cart`, goal: "demo-checkout" }, { page: `${ORIGIN}/checkout`, goal: "demo-pay" }],
             paths: [

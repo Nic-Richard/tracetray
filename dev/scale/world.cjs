@@ -70,8 +70,8 @@ function flagshipSettings(origin) {
         goals: [
             goal("scale-cart", "Added to cart", "click", { text: "Add to cart", tag: "BUTTON" }, [PRODUCT], 0.3),
             goal("scale-shop", "Shop hiking packs", "click", { text: "Shop hiking packs" }, [HOME]),
-            goal("scale-pay", "Paid", "click", { text: "Pay now" }, [CHECKOUT], 0.7),
-            goal("scale-order", "Reached the thank-you page", "page", { page: at(origin, "/checkout/done") }, [PRODUCT, at(origin, "/cart")], 0.1),
+            goal("scale-pay", "Paid", "page", { page: at(origin, "/checkout/done") }, [CHECKOUT], 0.85),
+            goal("scale-order", "Order placed", "page", { page: at(origin, "/checkout/done") }, [PRODUCT, at(origin, "/cart")], 0.1),
             goal("scale-signup", "Newsletter signup", "form", { id: "newsletter" }, [POST]),
             goal("scale-read", "Read to the end", "attention", { kind: "end", seconds: 15, depth: 0.8 }, [POST])
         ],

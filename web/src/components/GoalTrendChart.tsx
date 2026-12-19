@@ -15,10 +15,11 @@ export default function GoalTrendChart({ trend, changes = [] }: { trend: GoalTre
   const [over, setOver] = useState<number | null>(null);
 
   useEffect(() => {
+    if (!box.current) return;
     const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
-    observer.observe(box.current!);
+    observer.observe(box.current);
     return () => observer.disconnect();
-  }, []);
+  }, [!!trend.goal]);
 
   const { goal, weeks, best } = trend;
   const target = goal?.target ?? null;

@@ -147,6 +147,9 @@ async function timeCollect() {
         const at = share => Math.round(times[Math.floor((times.length - 1) * share)]);
         console.log(`  ${concurrency} at once: ${Math.round(times.length / 20)} batches/s, half under ${at(0.5)}ms, 99% under ${at(0.99)}ms, refused ${JSON.stringify([...failures])}, stats meanwhile ${seconds((await dashboard).ms)}`);
     }
+    // Left in place they would be the newest visits on the product pages.
+    await mongoose.connection.db.collection("sessions").deleteMany({ site_key: SITE_KEY, session_id: /^load-/ });
+    await mongoose.connection.db.collection("page_days").deleteMany({ site_key: SITE_KEY, path: /\/products\/ridge-pack-\d+$/ });
 }
 
 async function slowQueries() {

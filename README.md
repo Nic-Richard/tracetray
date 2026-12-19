@@ -174,8 +174,10 @@ docker compose -f dev/scale/compose.yml exec server node ../dev/scale/measure.cj
 ```
 
 The build takes a while and needs a few tens of gigabytes of Docker disk. Set `SCALE=0.01` before it for a quick
-small one. The dashboard is at `http://localhost:5174/app/`, and the measure script times dashboard requests,
-analyses, background queries and the collector. `npm run scale:stop` keeps the data; `npm run scale:remove` deletes it.
+small one. It finishes by analysing each site's busiest pages, so their visitor groups are there when you open them.
+The dashboard is at `http://localhost:5174/app/`, and the measure script times dashboard requests, analyses,
+background queries and the collector, then removes the visits it sent. `npm run scale:stop` keeps the data;
+`npm run scale:remove` deletes it.
 
 ## Local setup with Docker
 
