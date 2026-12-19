@@ -30,13 +30,22 @@ const Account = mongoose.model("Account", new mongoose.Schema({
 const sessionSchema = new mongoose.Schema({
     site_key:    { type: String, index: true },
     visitor_id:  { type: String, index: true },
-    device_type: { type: String, enum: ["desktop", "mobile"], default: "desktop", index: true },
+    device_type: { type: String, enum: ["desktop", "mobile"], default: "desktop" },
     referrer:    String
 }, { strict: false });
-sessionSchema.index({ site_key: 1, start_time: -1 });
+// The dashboard's counts filter on these, and holding them in the index saves reading every visit.
+const INTERACTED = { "summary.mouse_moves": 1, "summary.taps": 1, "summary.scrolls": 1 };
+sessionSchema.index({ site_key: 1, start_time: -1, page: 1, end_time: 1, device_type: 1, visitor_id: 1, ...INTERACTED });
 sessionSchema.index({ site_key: 1, session_id: 1 }, { unique: true });
 sessionSchema.index({ site_key: 1, visitor_id: 1, start_time: 1 });
 sessionSchema.index({ site_key: 1, goal_hits: 1 });
+sessionSchema.index({ site_key: 1, page: 1, start_time: -1, end_time: 1, ...INTERACTED });
+// On a busy page few visits keep full detail, so the newest of those need their own index. Queries list the values
+// (`$in: [true, null]`) rather than `$ne: false`, which can't be read in order.
+sessionSchema.index({ site_key: 1, page: 1, detailed: 1, start_time: -1 });
+// The cleanup and retention jobs look across every site.
+sessionSchema.index({ end_time: 1, updated_at: 1 });
+sessionSchema.index({ start_time: 1 });
 const Session = mongoose.model("Session", sessionSchema, "sessions");
 
 const AnalysisResult = mongoose.model("AnalysisResult", new mongoose.Schema({
@@ -112,6 +121,49 @@ pageDaySchema.index({ site_key: 1, page: 1, path: 1, day: 1 }, { unique: true })
 pageDaySchema.index({ site_key: 1, day: 1 });
 const PageDay = mongoose.model("PageDay", pageDaySchema, "page_days");
 
+// One marker per site, day and kind of total, pointing at that day's current rows.
+const dayCountSchema = new mongoose.Schema({
+    site_key:   { type: String, required: true },
+    day:        { type: String, required: true },
+    kind:       { type: String, required: true },
+    stamp:      String,
+    counted_at: Number,
+    took_ms:    Number
+}, { versionKey: false });
+dayCountSchema.index({ site_key: 1, kind: 1, day: 1 }, { unique: true });
+const DayCount = mongoose.model("DayCount", dayCountSchema, "day_counts");
+
+const dayStatSchema = new mongoose.Schema({
+    site_key:   { type: String, required: true },
+    day:        { type: String, required: true },
+    stamp:      String,
+    counted_at: Number,
+    page:       String,
+    mobile:     Boolean,
+    visits:     Number,
+    interacted: Number,
+    engaged:    Number,
+    last_seen:  Number,
+    // Journey tallies and funnel steps: which list, which entry in it, and how many.
+    kind:       String,
+    list:       String,
+    key:        String,
+    n:          Number
+}, { versionKey: false });
+dayStatSchema.index({ site_key: 1, kind: 1, day: 1, stamp: 1 });
+const DayStat = mongoose.model("DayStat", dayStatSchema, "day_stats");
+
+// The last result of a screen that's slow to work out, shown while a newer one is made.
+const savedReadSchema = new mongoose.Schema({
+    site_key: { type: String, required: true },
+    name:     { type: String, required: true },
+    value:    mongoose.Schema.Types.Mixed,
+    saved_at: Number,
+    took_ms:  Number
+}, { versionKey: false, minimize: false });
+savedReadSchema.index({ site_key: 1, name: 1 }, { unique: true });
+const SavedRead = mongoose.model("SavedRead", savedReadSchema, "saved_reads");
+
 const PageShot = mongoose.model("PageShot", new mongoose.Schema({
     site_key:     { type: String, required: true },
     page:         { type: String, required: true },
@@ -142,4 +194,4 @@ const AccountDeletion = mongoose.model("AccountDeletion", new mongoose.Schema({
     expires_at: { type: Date, expires: 0 }
 }), "account_deletions");
 
-module.exports = { Account, Session, AnalysisResult, BugReport, PageDay, PageShot, AccountDeletion };
+module.exports = { Account, Session, AnalysisResult, BugReport, PageDay, DayCount, DayStat, SavedRead, PageShot, AccountDeletion };

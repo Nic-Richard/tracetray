@@ -232,7 +232,7 @@ async function goalPatterns(siteKey, page, goal, origin, groups = {}, windowDays
     for (const device of ["desktop", "mobile"]) {
         const shot = shots.find(s => s.device === device);
         const sessions = (await Session.find({
-            site_key: siteKey, page, end_time: { $ne: null }, detailed: { $ne: false }, events_trimmed_at: { $exists: false },
+            site_key: siteKey, page, end_time: { $ne: null }, detailed: { $in: [true, null] }, events_trimmed_at: { $exists: false },
             start_time: { $gte: Date.now() - windowDays * DAY_MS },
             ...(device === "mobile" ? { device_type: "mobile" } : { device_type: { $ne: "mobile" } })
         }, { session_id: 1, events: 1, start_time: 1, end_time: 1, goal_hits: 1, referrer: 1, page_path: 1, _id: 0 }).sort({ start_time: -1 }).limit(LIMIT).lean()).map(withNumericEnd);

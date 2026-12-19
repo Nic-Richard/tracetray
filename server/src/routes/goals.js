@@ -3,6 +3,7 @@ const router = express.Router();
 const { getAuth } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
 const { Account, PageDay, PageShot, Session } = require("../db/models");
+const { keptRead } = require("../lib/keptReads");
 const { storedTarget } = require("../lib/privacy");
 const { resolveSiteKey } = require("../lib/siteAccount");
 const { limitsFor, hasFeature } = require("../lib/limits");
@@ -158,14 +159,14 @@ router.get("/api/forms", requireAuth(), async (req, res) => {
         const found = await loadSite(req, res);
         if (!found) return;
         const view = await viewFor(found.account, found.site.key);
-        const forms = await Session.aggregate([
+        const forms = await keptRead(found.site.key, ["forms", view], () => Session.aggregate([
             { $match: within({ site_key: found.site.key, start_time: { $gte: Date.now() - 30 * DAY_MS }, "events.type": "form_submit" }, view) },
             { $unwind: "$events" },
             { $match: { "events.type": "form_submit" } },
             { $group: { _id: { id: "$events.form.id", name: "$events.form.name", action: "$events.form.action" }, sent: { $sum: 1 }, page: { $first: "$page" } } },
             { $sort: { sent: -1 } },
             { $limit: 20 }
-        ]);
+        ]));
         res.json(forms.map(f => ({ id: f._id.id || null, name: f._id.name || null, action: f._id.action || null, sent: f.sent, page: f.page })));
     } catch (err) {
         logger.error("forms error:", err);
@@ -179,7 +180,7 @@ router.get("/api/clicks", requireAuth(), async (req, res) => {
         const found = await loadSite(req, res);
         if (!found) return;
         const view = await viewFor(found.account, found.site.key);
-        const clicks = await Session.aggregate([
+        const clicks = await keptRead(found.site.key, ["clicked", view], () => Session.aggregate([
             { $match: within({ site_key: found.site.key, start_time: { $gte: Date.now() - 30 * DAY_MS }, "events.target": { $type: "object" } }, view) },
             { $unwind: "$events" },
             { $match: { "events.type": { $in: ["click", "tap"] }, "events.target": { $type: "object" } } },
@@ -187,7 +188,7 @@ router.get("/api/clicks", requireAuth(), async (req, res) => {
             { $match: { $or: [{ "_id.id": { $nin: [null, ""] } }, { "_id.text": { $nin: [null, ""] } }, { "_id.href": { $nin: [null, ""] } }] } },
             { $sort: { clicked: -1 } },
             { $limit: 200 }
-        ]);
+        ]));
         const shown = new Map();
         for (const { _id, clicked, page } of clicks) {
             const { before_fix: beforeFix, ...target } = _id;

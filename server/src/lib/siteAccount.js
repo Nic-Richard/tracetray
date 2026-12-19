@@ -5,6 +5,7 @@ const { Account, Session, AnalysisResult, BugReport, PageDay } = require("../db/
 const { analysisRunning } = require("./analysisState");
 const { planLimits } = require("./plans");
 const { removeShots } = require("./pageShots");
+const { forgetDays } = require("./dayStats");
 
 function generateSiteKey() {
     return "tt_" + crypto.randomBytes(12).toString("base64url");
@@ -50,6 +51,7 @@ async function deleteSiteData(siteKey) {
         PageDay.deleteMany({ site_key: siteKey })
     ]);
 
+    await forgetDays(siteKey);
     delete analysisRunning[siteKey];
     await removeShots({ site_key: siteKey });
 

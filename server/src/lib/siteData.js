@@ -1,4 +1,5 @@
-const { Session, AnalysisResult } = require("../db/models");
+const { Session, AnalysisResult, DayStat } = require("../db/models");
+const { readyDays, dayName } = require("./dayStats");
 const { ENGAGED } = require("./tracking");
 const { windowMeasures } = require("./compare");
 const { interpretClusters } = require("./interpretClusters");
@@ -21,19 +22,25 @@ function analysisPageFilter(page) {
 }
 
 async function getSessionCounts(siteKey, page, view = null) {
-    const filter     = within({ site_key: siteKey }, countsOnly(view));
-    const pageFilter = page && page !== "all" ? { page } : {};
-    const analysableFilter = { ...filter, ...pageFilter, end_time: { $ne: null }, ...INTERACTION_FILTER };
-
-    const [total, analysable, desktop, mobile, siteAnalysable] = await Promise.all([
-        Session.countDocuments({ ...filter, ...pageFilter, end_time: { $ne: null } }),
-        Session.countDocuments(analysableFilter),
-        Session.countDocuments({ ...analysableFilter, device_type: { $ne: "mobile" } }),
-        Session.countDocuments({ ...analysableFilter, device_type: "mobile" }),
-        Session.countDocuments({ ...filter, end_time: { $ne: null }, ...INTERACTION_FILTER })
+    const onePage = page && page !== "all";
+    const rows = await DayStat.aggregate([
+        { $match: await readyDays(siteKey, { since: view?.since ?? null }) },
+        { $group: {
+            _id: { mobile: "$mobile", ...(onePage ? { onPage: { $eq: ["$page", { $literal: page }] } } : {}) },
+            visits: { $sum: "$visits" },
+            interacted: { $sum: "$interacted" }
+        } }
     ]);
 
-    return { total, analysable, desktop, mobile, siteAnalysable };
+    const counts = { total: 0, analysable: 0, desktop: 0, mobile: 0, siteAnalysable: 0 };
+    for (const { _id, visits, interacted } of rows) {
+        counts.siteAnalysable += interacted;
+        if (onePage && !_id.onPage) continue;
+        counts.total += visits;
+        counts.analysable += interacted;
+        counts[_id.mobile ? "mobile" : "desktop"] += interacted;
+    }
+    return counts;
 }
 
 // Signs that a page's visit count overstates its real audience.
@@ -73,6 +80,34 @@ async function latestAnalysis(siteKey, page, view = null) {
     return result;
 }
 
+async function goalDays(filter, goalId) {
+    const isMobile = { $eq: ["$device_type", "mobile"] };
+    const onDesktop = cond => ({ $sum: { $cond: [{ $and: [cond, { $not: [isMobile] }] }, 1, 0] } });
+    const hit = { $in: [{ $literal: goalId }, { $ifNull: ["$goal_hits", []] }] };
+    return Session.aggregate([
+        { $match: filter },
+        { $group: {
+            _id: { $dateToString: { format: "%Y-%m-%d", date: { $toDate: { $convert: { input: "$start_time", to: "long", onError: 0, onNull: 0 } } } } },
+            desktop: { $sum: { $cond: [isMobile, 0, 1] } },
+            mobile: { $sum: { $cond: [isMobile, 1, 0] } },
+            engaged: { $sum: { $cond: [ENGAGED, 1, 0] } },
+            engaged_desktop: onDesktop(ENGAGED),
+            reached: { $sum: { $cond: [hit, 1, 0] } },
+            reached_desktop: onDesktop(hit)
+        } }
+    ]);
+}
+
+async function savedDays(siteKey, { cutoff, end, page, view }) {
+    const since = Math.max(cutoff, view?.since ?? cutoff);
+    const match = await readyDays(siteKey, { since, until: end });
+    const onDevice = (mobile, field) => ({ $sum: { $cond: [{ $eq: ["$mobile", mobile] }, field, 0] } });
+    return DayStat.aggregate([
+        { $match: { ...match, ...(page ? { page } : {}) } },
+        { $group: { _id: "$day", desktop: onDevice(false, "$visits"), mobile: onDevice(true, "$visits"), engaged: { $sum: "$engaged" }, engaged_desktop: onDevice(false, "$engaged") } }
+    ]);
+}
+
 // `from`/`to` (YYYY-MM-DD, `to` exclusive) chart a fixed range such as a calendar month instead of the last N days.
 async function getTimeseries(siteKey, { days = 14, page = null, from = null, to = null, view = null, goalId = null } = {}) {
     // Start at midnight UTC of the first charted day so the total matches the daily series.
@@ -87,20 +122,8 @@ async function getTimeseries(siteKey, { days = 14, page = null, from = null, to 
         ...(page ? { page } : {})
     }, countsOnly(view));
 
-    const isMobile = { $eq: ["$device_type", "mobile"] };
-    const onDesktop = cond => ({ $sum: { $cond: [{ $and: [cond, { $not: [isMobile] }] }, 1, 0] } });
-    const hit = { $in: [{ $literal: goalId }, { $ifNull: ["$goal_hits", []] }] };
-    const rows = await Session.aggregate([
-        { $match: filter },
-        { $group: {
-            _id: { $dateToString: { format: "%Y-%m-%d", date: { $toDate: { $convert: { input: "$start_time", to: "long", onError: 0, onNull: 0 } } } } },
-            desktop: { $sum: { $cond: [isMobile, 0, 1] } },
-            mobile: { $sum: { $cond: [isMobile, 1, 0] } },
-            engaged: { $sum: { $cond: [ENGAGED, 1, 0] } },
-            engaged_desktop: onDesktop(ENGAGED),
-            ...(goalId ? { reached: { $sum: { $cond: [hit, 1, 0] } }, reached_desktop: onDesktop(hit) } : {})
-        } }
-    ]);
+    // Goal hits aren't saved with the day totals, so a goal chart still reads the visits.
+    const rows = goalId ? await goalDays(filter, goalId) : await savedDays(siteKey, { cutoff, end, page, view });
     const byDay = Object.fromEntries(rows.map(({ _id, ...counts }) => [_id, { date: _id, ...counts }]));
     const emptyDay = { desktop: 0, mobile: 0, engaged: 0, engaged_desktop: 0, ...(goalId ? { reached: 0, reached_desktop: 0 } : {}) };
     const totalSessions = rows.reduce((sum, r) => sum + r.desktop + r.mobile, 0);
@@ -150,21 +173,15 @@ async function getUxTrends(siteKey, { page = "all", weeks = 8, since = null, now
 }
 
 async function getPages(siteKey, { view = null, days = null, now = Date.now() } = {}) {
-    const from = days ? (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS : null;
-    const pages = await Session.aggregate([
-        { $match: within({ site_key: siteKey, end_time: { $ne: null }, page: { $ne: null } }, countsOnly(view)) },
+    const from = days ? dayName((Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS) : null;
+    const match = await readyDays(siteKey, { since: view?.since ?? null, now });
+    const pages = await DayStat.aggregate([
+        { $match: { ...match, page: { $ne: null } } },
         { $group: {
             _id:        "$page",
-            sessions:   { $sum: from === null ? 1 : { $cond: [{ $gte: ["$start_time", from] }, 1, 0] } },
-            analysable: { $sum: { $cond: [
-                { $or: [
-                    { $gt: ["$summary.mouse_moves", 0] },
-                    { $gt: ["$summary.taps", 0] },
-                    { $gt: ["$summary.scrolls", 0] }
-                ]},
-                1, 0
-            ]}},
-            last_seen:  { $max: "$start_time" }
+            sessions:   { $sum: from === null ? "$visits" : { $cond: [{ $gte: ["$day", from] }, "$visits", 0] } },
+            analysable: { $sum: "$interacted" },
+            last_seen:  { $max: "$last_seen" }
         }},
         { $sort: { sessions: -1, last_seen: -1 } }
     ]);
@@ -179,21 +196,15 @@ async function getPages(siteKey, { view = null, days = null, now = Date.now() } 
 
 async function getPagesDaily(siteKey, { days, view = null, now = Date.now() }) {
     const start = (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS;
-    const rows = await Session.aggregate([
-        { $match: within({ site_key: siteKey, end_time: { $ne: null }, page: { $ne: null }, start_time: { $gte: start } }, countsOnly(view)) },
-        { $group: {
-            _id: {
-                page: "$page",
-                mobile: { $eq: ["$device_type", "mobile"] },
-                day: { $floor: { $divide: [{ $subtract: [{ $convert: { input: "$start_time", to: "long", onError: start, onNull: start } }, start] }, DAY_MS] } }
-            },
-            visits: { $sum: 1 }
-        } }
+    const match = await readyDays(siteKey, { since: Math.max(start, view?.since ?? start), now });
+    const rows = await DayStat.aggregate([
+        { $match: { ...match, page: { $ne: null } } },
+        { $group: { _id: { page: "$page", mobile: "$mobile", day: "$day" }, visits: { $sum: "$visits" } } }
     ]);
     const empty = () => ({ from: new Date(start).toISOString().slice(0, 10), desktop: new Array(days).fill(0), mobile: new Array(days).fill(0) });
     const pages = new Map();
     for (const { _id, visits } of rows) {
-        const day = Number(_id.day);
+        const day = Math.round((Date.parse(`${_id.day}T00:00:00Z`) - start) / DAY_MS);
         if (day < 0 || day >= days) continue;
         if (!pages.has(_id.page)) pages.set(_id.page, empty());
         pages.get(_id.page)[_id.mobile ? "mobile" : "desktop"][day] += visits;
@@ -234,56 +245,71 @@ function splitJourneys(sessions) {
     return journeys.map(j => j.pages);
 }
 
-// Journeys over the last `days`, read one visitor at a time so memory doesn't grow with traffic.
-async function getJourney(siteKey, { days = 30, now = Date.now(), from = null, to = null, device = null, view = null } = {}) {
-    const start = from ? Date.parse(`${from}T00:00:00Z`) : (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS;
+// Visitor IDs change daily, so each day's journeys are complete and their tallies simply add up.
+async function countJourneys(siteKey, from, to) {
     const cursor = Session.find(
-        within({ site_key: siteKey, end_time: { $ne: null }, visitor_id: { $ne: null }, ...(device ? { device_type: device } : {}), start_time: { $gte: start, ...(to ? { $lt: Date.parse(`${to}T00:00:00Z`) + DAY_MS } : {}) } }, countsOnly(view)),
-        { visitor_id: 1, page: 1, start_time: 1, end_time: 1, _id: 0 }
-    ).sort({ visitor_id: 1, start_time: 1 }).lean().cursor();
+        { site_key: siteKey, start_time: { $gte: from, $lt: to }, end_time: { $ne: null }, visitor_id: { $ne: null }, page: { $ne: null } },
+        { _id: 0, visitor_id: 1, page: 1, device_type: 1, start_time: 1, end_time: 1 }
+    ).sort({ start_time: 1 }).lean().cursor();
+    const visits = { desktop: [], mobile: [] };
+    for await (const s of cursor) visits[s.device_type === "mobile" ? "mobile" : "desktop"].push(s);
 
-    const entryCounts = {}, exitCounts = {}, transitions = {}, pathCounts = {};
-    let totalVisitors = 0, multiPageVisitors = 0;
-    // Distinct moves and paths can run into millions on big sites, so each tally stops taking new keys at a cap.
-    // Visitor IDs are hashes, so the visitors seen before the cap are a fair sample for the top lists.
-    const sizes = new Map();
-    const bump = (counts, key) => {
-        if (counts[key] === undefined) {
-            if ((sizes.get(counts) || 0) >= MAX_TALLY_KEYS) return;
-            sizes.set(counts, (sizes.get(counts) || 0) + 1);
-            counts[key] = 0;
+    const rows = [];
+    for (const [device, seen] of Object.entries(visits)) {
+        const lists = { entry: new Map(), exit: new Map(), move: new Map(), path: new Map(), route: new Map(), all: new Map() };
+        // Distinct moves and routes can run into millions on big sites, so each list stops taking new ones at a cap.
+        const bump = (list, key) => {
+            if (!lists[list].has(key) && lists[list].size >= MAX_TALLY_KEYS) return;
+            lists[list].set(key, (lists[list].get(key) || 0) + 1);
+        };
+        for (const pages of splitJourneys(seen)) {
+            bump("entry", pages[0]);
+            bump("exit", pages[pages.length - 1]);
+            for (let i = 0; i < pages.length - 1; i++) bump("move", `${pages[i]} -> ${pages[i + 1]}`);
+            bump("path", pages.slice(0, 3).join(" → "));
+            bump("route", JSON.stringify(pages.slice(0, FLOW_STEPS)));
+            bump("all", "journeys");
+            if (pages.length > 1) bump("all", "multi_page");
         }
-        counts[key]++;
-    };
-    const count = j => {
-        bump(entryCounts, j[0]);
-        bump(exitCounts, j[j.length - 1]);
-        for (let i = 0; i < j.length - 1; i++) {
-            const key = `${j[i]} -> ${j[i+1]}`;
-            bump(transitions, key);
+        for (const [list, counts] of Object.entries(lists)) {
+            for (const [key, n] of counts) rows.push({ mobile: device === "mobile", list, key, n });
         }
-        const path = j.slice(0, 3).join(" → ");
-        bump(pathCounts, path);
-        totalVisitors++;
-        if (j.length > 1) multiPageVisitors++;
-    };
-    let visitor = null, visits = [];
-    const flush = () => { for (const j of splitJourneys(visits)) count(j); };
-    for await (const s of cursor) {
-        if (s.visitor_id !== visitor) { flush(); visitor = s.visitor_id; visits = []; }
-        visits.push(s);
     }
-    flush();
+    return rows;
+}
+
+const readyJourneys = (siteKey, options) => readyDays(siteKey, { ...options, kind: "journeys", count: countJourneys });
+
+// The saved journey tallies for a range of days, added together. Ties go by name.
+async function journeyTallies(siteKey, { since, until = null, device, view, lists, now }) {
+    const match = await readyJourneys(siteKey, { since: Math.max(since, view?.since ?? since), until, now });
+    const rows = await DayStat.aggregate([
+        { $match: { ...match, list: { $in: lists }, ...(device ? { mobile: device === "mobile" } : {}) } },
+        { $group: { _id: { list: "$list", key: "$key" }, n: { $sum: "$n" } } },
+        { $sort: { n: -1, "_id.key": 1 } }
+    ]).allowDiskUse(true);
+    const tallies = Object.fromEntries(lists.map(list => [list, []]));
+    for (const { _id, n } of rows) tallies[_id.list].push([_id.key, n]);
+    return tallies;
+}
+
+async function getJourney(siteKey, { days = 30, now = Date.now(), from = null, to = null, device = null, view = null } = {}) {
+    const since = from ? Date.parse(`${from}T00:00:00Z`) : (Math.floor(now / DAY_MS) - (days - 1)) * DAY_MS;
+    const until = to ? Date.parse(`${to}T00:00:00Z`) + DAY_MS : null;
+    const tallies = await journeyTallies(siteKey, { since, until, device, view, now, lists: ["entry", "exit", "move", "path", "all"] });
+    const top = (list, limit, key) => tallies[list].slice(0, limit).map(([value, count]) => ({ [key]: value, count }));
+    const all = Object.fromEntries(tallies.all);
+    const total = all.journeys || 0, multiPage = all.multi_page || 0;
 
     return {
         days,
-        total_visitors:       totalVisitors,
-        multi_page_visitors:  multiPageVisitors,
-        single_page_visitors: totalVisitors - multiPageVisitors,
-        top_entries:          topCounts(entryCounts, 10, "page"),
-        top_exits:            topCounts(exitCounts, 10, "page"),
-        top_transitions:      topCounts(transitions, 15, "path"),
-        top_paths:            topCounts(pathCounts, 10, "path")
+        total_visitors:       total,
+        multi_page_visitors:  multiPage,
+        single_page_visitors: total - multiPage,
+        top_entries:          top("entry", 10, "page"),
+        top_exits:            top("exit", 10, "page"),
+        top_transitions:      top("move", 15, "path"),
+        top_paths:            top("path", 10, "path")
     };
 }
 
@@ -296,13 +322,13 @@ function flowTally() {
     const routes = new Map(), through = new Map();
     let total = 0;
     return {
-        add(pages) {
+        add(pages, n = 1) {
             const steps = pages.slice(0, FLOW_STEPS);
             const key = JSON.stringify(steps);
             if (!routes.has(key) && routes.size >= MAX_TALLY_KEYS) return;
-            routes.set(key, (routes.get(key) || 0) + 1);
-            for (const page of new Set(steps)) through.set(page, (through.get(page) || 0) + 1);
-            total++;
+            routes.set(key, (routes.get(key) || 0) + n);
+            for (const page of new Set(steps)) through.set(page, (through.get(page) || 0) + n);
+            total += n;
         },
         result() {
             const kept = new Set([...through].sort((a, b) => b[1] - a[1]).slice(0, FLOW_PAGES).map(([page]) => page));
@@ -322,20 +348,10 @@ function flowTally() {
 }
 
 async function getFlow(siteKey, { from, to, device = null, view = null } = {}) {
-    const start = Date.parse(`${from}T00:00:00Z`), end = Date.parse(`${to}T00:00:00Z`) + DAY_MS;
-    const cursor = Session.find(
-        within({ site_key: siteKey, end_time: { $ne: null }, visitor_id: { $ne: null }, page: { $ne: null }, ...(device ? { device_type: device } : {}), start_time: { $gte: start, $lt: end } }, countsOnly(view)),
-        { visitor_id: 1, page: 1, start_time: 1, end_time: 1, _id: 0 }
-    ).sort({ visitor_id: 1, start_time: 1 }).lean().cursor();
-
+    const since = Date.parse(`${from}T00:00:00Z`), until = Date.parse(`${to}T00:00:00Z`) + DAY_MS;
+    const tallies = await journeyTallies(siteKey, { since, until, device, view, lists: ["route"] });
     const tally = flowTally();
-    let visitor = null, visits = [];
-    const flush = () => { for (const j of splitJourneys(visits)) tally.add(j); };
-    for await (const s of cursor) {
-        if (s.visitor_id !== visitor) { flush(); visitor = s.visitor_id; visits = []; }
-        visits.push(s);
-    }
-    flush();
+    for (const [route, n] of tallies.route) tally.add(JSON.parse(route), n);
     return { from, to, device, ...tally.result() };
 }
 
@@ -374,6 +390,7 @@ module.exports = {
     getPages,
     getPagesDaily,
     getJourney,
+    readyJourneys,
     getFlow,
     flowTally,
     getReferrers,

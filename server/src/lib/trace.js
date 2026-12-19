@@ -177,7 +177,7 @@ async function pageTrace(site, page, device, { view = null, group = null, now = 
     const shot = await PageShot.findOne({ site_key: site.key, page, device, error: null, layout: { $exists: true } }, { layout: 1, page_height: 1 }).lean();
     if (!shot) return null;
     const base = {
-        site_key: site.key, page, end_time: { $ne: null }, detailed: { $ne: false }, events_trimmed_at: { $exists: false },
+        site_key: site.key, page, end_time: { $ne: null }, detailed: { $in: [true, null] }, events_trimmed_at: { $exists: false },
         device_type: device === "mobile" ? "mobile" : { $ne: "mobile" }
     };
     const load = (dates = {}) => Session.find({ ...base, ...dates }, { events: 1, start_time: 1, end_time: 1, goal_hits: 1, session_id: 1, _id: 0 })
@@ -208,7 +208,7 @@ async function groupRoutes(site, page, device, { view = null } = {}) {
     const shot = await PageShot.findOne({ site_key: site.key, page, device, error: null, layout: { $exists: true } }, { page_height: 1 }).lean();
     if (!members || !(shot?.page_height > 0)) return null;
     const sessions = await Session.find({
-        site_key: site.key, page, end_time: { $ne: null }, detailed: { $ne: false }, events_trimmed_at: { $exists: false },
+        site_key: site.key, page, end_time: { $ne: null }, detailed: { $in: [true, null] }, events_trimmed_at: { $exists: false },
         device_type: device === "mobile" ? "mobile" : { $ne: "mobile" }, ...within({}, view)
     }, { events: 1, start_time: 1, end_time: 1, session_id: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
     const byGroup = {}, all = [];

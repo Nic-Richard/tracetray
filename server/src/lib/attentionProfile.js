@@ -89,7 +89,7 @@ async function computeAttentionProfile(siteKey, page, view = null) {
     const sessions = await Session.find(within({
         site_key: siteKey,
         end_time: { $ne: null },
-        detailed: { $ne: false },
+        detailed: { $in: [true, null] },
         events_trimmed_at: { $exists: false },
         "summary.mouse_moves": { $gt: 0 },
         ...(page ? { page } : {})
@@ -99,7 +99,7 @@ async function computeAttentionProfile(siteKey, page, view = null) {
         site_key: siteKey,
         device_type: "mobile",
         end_time: { $ne: null },
-        detailed: { $ne: false },
+        detailed: { $in: [true, null] },
         events_trimmed_at: { $exists: false },
         "events.0": { $exists: true },
         ...(page ? { page } : {})

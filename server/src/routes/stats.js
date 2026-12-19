@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const { getAuth } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
+const { forgetDays, savedRead } = require("../lib/dayStats");
 const { Account, Session, AnalysisResult, PageDay, PageShot } = require("../db/models");
 const { getSessionCounts, latestAnalysis, latestVisitData, getTimeseries, getUxTrends, getPages, getPagesDaily, getJourney, getFlow } = require("../lib/siteData");
 const { groupSizes } = require("../lib/pageDays");
@@ -16,6 +17,7 @@ const { pageTrace, groupRoutes } = require("../lib/trace");
 const { worthALook } = require("../lib/worthALook");
 const { refreshShots, shotInfo, shotFile } = require("../lib/pageShots");
 const { sourceName } = require("../lib/sources");
+const { forgetReads } = require("../lib/keptReads");
 const logger = require("../lib/logger");
 
 const PAGE_LIST_DAYS = 30;
@@ -179,6 +181,8 @@ router.post("/api/pages/reset", requireAuth(), async (req, res) => {
         const result = await Session.deleteMany({ site_key: siteKey, page });
         await AnalysisResult.deleteMany({ site_key: siteKey, page });
         await PageDay.deleteMany({ site_key: siteKey, page });
+        await forgetDays(siteKey);
+        forgetReads(siteKey);
 
         res.json({ deleted_sessions: result.deletedCount });
     } catch (err) {
@@ -202,7 +206,8 @@ router.get("/api/journey", requireAuth(), async (req, res) => {
         if (req.query.from || req.query.to) {
             if (!from || !to || to < from || (Date.parse(to) - Date.parse(from)) / 86400000 >= FLOW_MAX_DAYS) return res.status(400).json({ error: "choose dates up to four months apart" });
             const device = req.query.device === "desktop" || req.query.device === "mobile" ? req.query.device : null;
-            return res.json({ ...await getJourney(siteKey, { from, to, device, view: await viewFor(account, siteKey) }), from, to });
+            const view = await viewFor(account, siteKey);
+            return res.json({ ...await getJourney(siteKey, { from, to, device, view }), from, to });
         }
         res.json(await getJourney(siteKey));
     } catch (err) {
@@ -222,7 +227,8 @@ router.get("/api/flow", requireAuth(), async (req, res) => {
         const from = dayOf(req.query.from), to = dayOf(req.query.to);
         if (!from || !to || to < from || (Date.parse(to) - Date.parse(from)) / 86400000 >= FLOW_MAX_DAYS) return res.status(400).json({ error: "choose dates up to four months apart" });
         const device = req.query.device === "desktop" || req.query.device === "mobile" ? req.query.device : null;
-        res.json(await getFlow(siteKey, { from, to, device, view: await viewFor(account, siteKey) }));
+        const view = await viewFor(account, siteKey);
+        res.json(await getFlow(siteKey, { from, to, device, view }));
     } catch (err) {
         logger.error("flow error:", err);
         res.status(500).json({ error: "failed to fetch the flow" });
@@ -237,7 +243,9 @@ router.get("/api/worth-a-look", requireAuth(), async (req, res) => {
         const siteKey = resolveSiteKey(req, account);
         if (!siteKey) return res.status(403).json({ error: "website not available" });
 
-        res.json({ findings: await worthALook(siteKey, await viewFor(account, siteKey)) });
+        const view = await viewFor(account, siteKey);
+        const name = JSON.stringify(["worth", view.historyDays, view.hidden]);
+        res.json({ findings: await savedRead(siteKey, name, () => worthALook(siteKey, view)) });
     } catch (err) {
         logger.error("worth a look error:", err);
         res.status(500).json({ error: "failed to fetch findings" });

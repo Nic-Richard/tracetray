@@ -2,6 +2,7 @@ const { Session } = require("../db/models");
 const { ABANDON_THRESHOLD_MS } = require("../config");
 const logger = require("../lib/logger");
 const { markAttention } = require("../lib/goalHits");
+const { lateVisit } = require("../lib/dayStats");
 
 const COUNTED = { mouse_moves: "mousemove", cursor_pauses: "cursor_pause", clicks: "click", scrolls: "scroll", taps: "tap", scroll_pauses: "scroll_pause", attention_pauses: "attention_pause" };
 
@@ -25,6 +26,7 @@ async function finalizeSession(session) {
     const closed = closedVisit(session);
     const write = await Session.updateOne({ _id: session._id, end_time: null, updated_at: session.updated_at ?? null }, { $set: closed });
     if (!write.modifiedCount) return;
+    await lateVisit(session.site_key, session.start_time);
     await markAttention(session.site_key, session.session_id);
     logger.debug(`finalized abandoned session ${session.session_id}`);
 }

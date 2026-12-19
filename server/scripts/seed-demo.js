@@ -84,6 +84,7 @@ function isLocal(uri) {
     }
 
     await Session.deleteMany({ site_key: site.key, session_id: /^demo-/ });
+    await require("../src/lib/dayStats").forgetDays(site.key);
     for (let i = 0; i < docs.length; i += 500) await Session.insertMany(docs.slice(i, i + 500));
     // Recorded the way an owner would in Before and after, so the dashboard can line shifts up with it.
     const changes = [["demo-size-guide", "/products/:product", STORY.sizeGuide, "Clearer size guide"],

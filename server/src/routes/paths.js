@@ -5,7 +5,7 @@ const { requireAuth } = require("../middleware/auth");
 const { Account } = require("../db/models");
 const { resolveSiteKey } = require("../lib/siteAccount");
 const { hasFeature } = require("../lib/limits");
-const { parsePath, pathFunnel } = require("../lib/paths");
+const { parsePath, pathFunnels, forgetFunnel } = require("../lib/paths");
 const logger = require("../lib/logger");
 
 const MAX_PATHS = 10;
@@ -26,8 +26,8 @@ router.get("/api/paths", requireAuth(), async (req, res) => {
         if (!found) return;
         const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
         const paths = found.site.paths || [];
-        const funnels = [];
-        for (const path of paths) funnels.push({ id: path.id, name: path.name, ...await pathFunnel(found.site.key, path.steps, { days }) });
+        const results = await pathFunnels(found.site.key, paths.map(path => path.steps), { days });
+        const funnels = paths.map((path, i) => ({ id: path.id, name: path.name, ...results[i] }));
         res.json({ paths: funnels, cap: MAX_PATHS });
     } catch (err) {
         logger.error("paths error:", err);
@@ -57,9 +57,11 @@ router.delete("/api/paths/:id", requireAuth(), async (req, res) => {
         const found = await loadSite(req, res);
         if (!found) return;
         const paths = found.site.paths || [];
-        if (!paths.some(p => p.id === req.params.id)) return res.status(404).json({ error: "that funnel isn't there" });
+        const removed = paths.find(p => p.id === req.params.id);
+        if (!removed) return res.status(404).json({ error: "that funnel isn't there" });
         found.site.paths = paths.filter(p => p.id !== req.params.id);
         await found.account.save();
+        await forgetFunnel(found.site.key, removed.steps);
         res.json({ deleted: true });
     } catch (err) {
         logger.error("delete path error:", err);

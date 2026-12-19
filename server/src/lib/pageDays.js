@@ -1,6 +1,7 @@
 const { Account, Session, PageDay } = require("../db/models");
 const { groupPage, isGroup } = require("./pageGroups");
 const logger = require("./logger");
+const { forgetDays } = require("./dayStats");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH = 1000;
@@ -149,6 +150,7 @@ async function regroupSite(siteKey, rules) {
     // Visits collected while the first pass ran may have been filed under the old rules behind it.
     changed += await regroupSessions(siteKey, rules, { updated_at: { $gte: started - 60 * 1000 } });
     await regroupDays(siteKey, rules);
+    await forgetDays(siteKey);
     logger.info(`regrouped ${siteKey}: ${changed} sessions moved in ${Math.round((Date.now() - started) / 1000)}s`);
     return changed;
 }

@@ -13,7 +13,7 @@ const median = values => {
 async function goalPosition(siteKey, page, goal, limit = 300) {
     if (!goal || goal.type !== "click" || !page) return null;
     const sessions = await Session.find(
-        { site_key: siteKey, page, goal_hits: goal.id, detailed: { $ne: false }, "events.0": { $exists: true } },
+        { site_key: siteKey, page, goal_hits: goal.id, detailed: { $in: [true, null] }, "events.0": { $exists: true } },
         { _id: 0, events: 1, device_type: 1 }
     ).sort({ start_time: -1 }).limit(limit).lean();
 

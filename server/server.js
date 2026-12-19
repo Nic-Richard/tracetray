@@ -102,4 +102,5 @@ startDataHoldJob();
 startWeeklySummaryJob();
 startAutoAnalysisJob();
 startCompAccessJob();
+require("./src/jobs/dayStats").startDayStatsJob();
 require("./src/jobs/accountDeletion").startAccountDeletionJob();

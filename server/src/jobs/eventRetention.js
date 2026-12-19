@@ -1,6 +1,7 @@
 const { Session } = require("../db/models");
 const { removeUnviewedShots } = require("../lib/pageShots");
 const logger = require("../lib/logger");
+const { forgetDays, dayName } = require("../lib/dayStats");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -25,6 +26,7 @@ async function trimOldEvents(days, now = Date.now()) {
 // results are kept, so long-term history doesn't depend on the visits themselves.
 async function deleteOldSessions(days, now = Date.now()) {
     const result = await Session.deleteMany({ start_time: { $lt: now - days * DAY_MS } });
+    if (result.deletedCount) await forgetDays(null, { through: dayName(now - days * DAY_MS) });
     return result.deletedCount || 0;
 }
 

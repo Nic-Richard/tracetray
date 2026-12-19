@@ -4,6 +4,7 @@ const { getAuth, clerkClient } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
 const { Account, AccountDeletion } = require("../db/models");
 const { generateSiteKey, getSiteLimit, ensureAccountSites, deleteSiteData } = require("../lib/siteAccount");
+const { forgetReads } = require("../lib/keptReads");
 const { PLANS, planLimits, subscriptionSummary, offersTrial } = require("../lib/plans");
 const { getUsage } = require("../lib/usage");
 const logger = require("../lib/logger");
@@ -166,6 +167,7 @@ router.delete("/api/sites/:key", requireAuth(), async (req, res) => {
         if (siteIndex < 0) return res.status(404).json({ error: "website not found" });
 
         const deleted = await deleteSiteData(siteKey);
+        forgetReads(siteKey);
 
         if (account.sites.length === 1) {
             let newKey;

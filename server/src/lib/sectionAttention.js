@@ -187,7 +187,7 @@ async function sectionAttention(siteKey, page, view = null) {
     const out = {};
     for (const shot of shots) {
         const sessions = await Session.find(within({
-            site_key: siteKey, page, end_time: { $ne: null }, detailed: { $ne: false }, events_trimmed_at: { $exists: false },
+            site_key: siteKey, page, end_time: { $ne: null }, detailed: { $in: [true, null] }, events_trimmed_at: { $exists: false },
             ...(shot.device === "mobile" ? { device_type: "mobile" } : { device_type: { $ne: "mobile" } })
         }, view), { events: 1, start_time: 1, end_time: 1, goal_hits: 1, _id: 0 }).sort({ start_time: -1 }).limit(RECENT_SESSION_LIMIT).lean();
         out[shot.device] = deviceAttention(sessions.map(withNumericEnd), shot, goal);

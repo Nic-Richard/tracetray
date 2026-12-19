@@ -6,6 +6,7 @@ const { normalizeTrackingDomain, visitTime, inVisitRange, cleanSummary, cleanRef
 const logger = require("../lib/logger");
 const { groupPage } = require("../lib/pageGroups");
 const { countPending } = require("../lib/pageDays");
+const { lateVisit } = require("../lib/dayStats");
 const { overVisitAllowance } = require("../lib/limits");
 const { detailRate, inSample } = require("../lib/sampling");
 const { markBatch, markAttention } = require("../lib/goalHits");
@@ -211,6 +212,7 @@ router.post("/collect", async (req, res) => {
         if (write.upsertedCount === 1 || clicks) await countPending(siteKey, sessionId);
 
         await mark(write.upsertedCount === 1);
+        await lateVisit(siteKey, startTime, now);
 
         res.sendStatus(200);
     } catch (err) {
