@@ -47,7 +47,7 @@ async function lockedPages(account) {
     const limit = limitsFor(account)?.pages;
     if (!limit) return new Set();
     const month = monthOf();
-    return cached(`pages:${account._id}:${month}`, async () => {
+    return cached(`pages:${account._id}:${month}:${limit}`, async () => {
         const units = await PageDay.aggregate([
             { $match: monthMatch(account, month) },
             { $group: { _id: { site: "$site_key", page: "$page", path: "$path" }, first: { $min: "$day" } } },

@@ -25,7 +25,7 @@ module.exports = function mobileFeatures(session) {
         attention_pause_rate: attentionPauses.length / durationS,
         avg_attention_pause_ms: pauseDurations.length > 0
             ? pauseDurations.reduce((sum, duration) => sum + duration, 0) / pauseDurations.length
-            : 0,
+            : null,
         dwell_before_tap: tapDwells.length > 0
             ? tapDwells.reduce((sum, duration) => sum + duration, 0) / tapDwells.length
             : 0

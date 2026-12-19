@@ -218,7 +218,7 @@ export default function TraceView({ trace, data, device, src, pictureFailed }: {
             {decide && (
               <div className="trace-decide">
                 <small>When they reach it</small>
-                <svg viewBox={`0 0 ${trace.steps - 1} 40`} preserveAspectRatio="none" role="img" aria-label="Visits reaching the goal, by seconds since arriving">
+                <svg viewBox={`0 0 ${decide.counts.length * decide.steps} 40`} preserveAspectRatio="none" role="img" aria-label="Visits reaching the goal, by seconds since arriving">
                   {decide.counts.map((n, i) => n !== null && (
                     <rect key={i} x={i * decide.steps + 0.12} y={40 - (n / most) * 40} width={decide.steps - 0.24} height={(n / most) * 40}>
                       <title>{`${i * decide.steps * trace.step} to ${(i + 1) * decide.steps * trace.step} seconds: ${n} visits`}</title>

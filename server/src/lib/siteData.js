@@ -1,5 +1,5 @@
 const { Session, AnalysisResult, DayStat } = require("../db/models");
-const { readyDays, dayName } = require("./dayStats");
+const { readyDays, dayName, byTime } = require("./dayStats");
 const { ENGAGED } = require("./tracking");
 const { windowMeasures } = require("./compare");
 const { interpretClusters } = require("./interpretClusters");
@@ -250,7 +250,7 @@ async function countJourneys(siteKey, from, to) {
     const cursor = Session.find(
         { site_key: siteKey, start_time: { $gte: from, $lt: to }, end_time: { $ne: null }, visitor_id: { $ne: null }, page: { $ne: null } },
         { _id: 0, visitor_id: 1, page: 1, device_type: 1, start_time: 1, end_time: 1 }
-    ).sort({ start_time: 1 }).lean().cursor();
+    ).sort({ start_time: 1 }).hint(await byTime()).lean().cursor();
     const visits = { desktop: [], mobile: [] };
     for await (const s of cursor) visits[s.device_type === "mobile" ? "mobile" : "desktop"].push(s);
 
@@ -365,7 +365,7 @@ function referrerHost(referrer, ownHost = null) {
 }
 
 async function getReferrers(siteKey, { days = 30, page = null, limit = 15, ownHost = null, from = null, to = null, view = null } = {}) {
-    const start = from ? Date.parse(`${from}T00:00:00Z`) : Date.now() - days * DAY_MS;
+    const start = from ? Date.parse(`${from}T00:00:00Z`) : (Math.floor(Date.now() / DAY_MS) - (days - 1)) * DAY_MS;
     const end = to ? { $lt: Date.parse(`${to}T00:00:00Z`) } : {};
     const rows = await Session.aggregate([
         { $match: within({ site_key: siteKey, end_time: { $ne: null }, start_time: { $gte: start, ...end }, ...(page ? { page } : {}) }, countsOnly(view)) },

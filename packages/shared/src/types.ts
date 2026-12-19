@@ -620,6 +620,8 @@ export interface AskEvidence {
   page: string | null;
   days: number | null;
   chart: AskChart | null;
+  /** The month or number of weeks asked for, when it was one. */
+  period?: string;
 }
 
 export interface AskAnswer {
@@ -646,8 +648,8 @@ export interface AccountDeletionStatus {
   completed_at?: string | null;
 }
 
-// One dot per visit: [x, y, group, reached (-1 without a goal), furthest depth %, source index, week, clicked or tapped (0 or 1)].
-export type FieldDot = [number, number, number, number, number, number, number, number];
+// One dot per visit: [x, y, group, reached (-1 without a goal), furthest depth %, source index, week, clicked or tapped (0 or 1), scrolled (0 or 1; not on older results)].
+export type FieldDot = [number, number, number, number, number, number, number, number, number?];
 
 export interface VisitorField {
   ran_at: string | null;

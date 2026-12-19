@@ -69,6 +69,8 @@ export function SiteProvider({ account, children }: { account: Account; children
   }, [setParams, siteKey]);
 
   const togglePin = useCallback((value: string) => {
+    // With no page in the address the first pin is shown, so pinning another would switch pages.
+    if (!requestedPage && page) setParams(prev => { const next = new URLSearchParams(prev); next.set("page", page); return next; }, { replace: true });
     setPins(current => {
       const next = current.includes(value) ? current.filter(p => p !== value) : [...current, value];
       writeStorage(pinKey(siteKey), JSON.stringify(next));

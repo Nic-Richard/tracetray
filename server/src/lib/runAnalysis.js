@@ -14,6 +14,7 @@ const { goalPatterns } = require("./goalPatterns");
 const { goalPosition } = require("./goalPosition");
 const { detachVisitData } = require("./visitField");
 const { analysisRunning } = require("./analysisState");
+const { ANALYSES_AT_ONCE } = require("../config");
 const { buildView } = require("./planView");
 const logger = require("./logger");
 
@@ -40,6 +41,19 @@ function readGroups(base) {
     return out;
 }
 
+// Each analysis is memory and processor heavy, so only a few run at once and the rest wait their turn.
+let active = 0;
+const waiting = [];
+async function takeTurn() {
+    if (active >= ANALYSES_AT_ONCE) await new Promise(resolve => waiting.push(resolve));
+    else active++;
+}
+function endTurn() {
+    const next = waiting.shift();
+    if (next) next();
+    else active--;
+}
+
 async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = {}) {
     if (analysisRunning[siteKey]) {
         const err = new Error("analysis already running");
@@ -47,6 +61,7 @@ async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = 
         throw err;
     }
     analysisRunning[siteKey] = true;
+    await takeTurn();
     logger.debug(`starting analysis  key=${siteKey}`);
     const assignments = path.join(os.tmpdir(), `tracetray-groups-${process.pid}-${Date.now()}`);
     try {
@@ -86,7 +101,10 @@ async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = 
 
         try {
             const previous = await AnalysisResult.findOne({ site_key: siteKey, page: clusterResult.page, k: { $gt: 0 } }).sort({ ran_at: -1 }).lean();
-            trackGroups(previous, clusterResult);
+            // The last run's phone analysis may have failed or had too few visits; identities carry from the last that didn't.
+            const earlier = previous?.mobile?.clusters?.length ? previous
+                : await AnalysisResult.findOne({ site_key: siteKey, page: clusterResult.page, "mobile.k": { $gt: 0 } }).sort({ ran_at: -1 }).lean();
+            trackGroups(previous || earlier ? { ...(previous || {}), mobile: earlier?.mobile, interpretation: { ...(previous?.interpretation || {}), mobile_cluster_stories: earlier?.interpretation?.mobile_cluster_stories } } : previous, clusterResult);
         } catch (err) {
             logger.error("group tracking failed:", err);
         }
@@ -128,6 +146,7 @@ async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = 
         logger.info(`analysis saved  key=${siteKey}  k=${clusterResult.k}  n=${clusterResult.session_count}  mobile_n=${mobileResult?.session_count ?? 0}`);
         return clusterResult;
     } finally {
+        endTurn();
         analysisRunning[siteKey] = false;
         for (const device of ["desktop", "mobile"]) fs.rm(`${assignments}.${device}.json`, { force: true }, () => {});
     }

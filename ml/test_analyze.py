@@ -222,7 +222,7 @@ class FieldTest(unittest.TestCase):
         self.assertEqual(sum(row[3] for row in out["dots"]), int(reached.sum()))
         self.assertTrue(all(0 <= row[4] <= 100 for row in out["dots"]))
         self.assertEqual(sorted(out["sources"]), ["direct", "google"])
-        self.assertTrue(all(len(row) == 8 and row[7] == 0 for row in out["dots"]))
+        self.assertTrue(all(len(row) == 9 and row[7] == 0 and row[8] == 1 for row in out["dots"]))
         flagged = field.build(X, truth, df["scroll_depth_reached"].to_numpy(), reached, ["a"] * n, start, df["clicks"].to_numpy() > 0)
         self.assertEqual(sum(row[7] for row in flagged["dots"]), int((df["clicks"] > 0).sum()))
         self.assertEqual(out["weeks"]["n"], int((n - 1) * 3_600_000 // field.WEEK_MS) + 1)

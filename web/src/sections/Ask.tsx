@@ -153,7 +153,7 @@ export default function Ask() {
               : entry.answer ? (
                 <div className="bubble-a">
                   <Answer text={entry.answer} />
-                  {entry.evidence?.filter(e => e.chart).slice(0, 3).map(e => <Evidence key={`${e.name}${e.page}${e.days}`} evidence={e} to={LOOKUP_VIEWS[e.name] ? evidenceLink(LOOKUP_VIEWS[e.name], e.page) : null} />)}
+                  {entry.evidence?.filter(e => e.chart).slice(0, 3).map(e => <Evidence key={`${e.name}${e.page}${e.days}${e.period}`} evidence={e} to={LOOKUP_VIEWS[e.name] ? evidenceLink(LOOKUP_VIEWS[e.name], e.page) : null} />)}
                   {(entry.lookups?.length || 0) > 0 && (
                     <div className="lookups">Looked at {[...new Set(entry.lookups)].map(name => LOOKUP_VIEWS[name] ? <Link key={name} to={viewLink(LOOKUP_VIEWS[name])}>{LOOKUPS[name] || name}</Link> : <span key={name}>{LOOKUPS[name] || name}</span>)}</div>
                   )}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
-import { clickLabel, clickMatch, comparisonPeriods, describeGoal, formLabel, pageLabel, percent, type AttentionKind, type Goal, type GoalType } from "@tracetray/shared";
+import { clickLabel, clickMatch, comparisonPeriods, describeGoal, formLabel, pageLabel, pageNamer, percent, type AttentionKind, type Goal, type GoalType } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -202,7 +202,7 @@ export default function GoalsPanel() {
                   </select>
                   <select value={onPage} onChange={event => { setOnPage(event.target.value); setSection(""); }} aria-label="Page">
                     <option value="">{kind === "section" ? "Choose a page" : "Every page"}</option>
-                    {(pages || []).map(p => <option key={p.page} value={p.page}>{pageLabel(p.page)}</option>)}
+                    {(pages || []).map(p => <option key={p.page} value={p.page}>{pageNamer((pages || []).map(x => x.page))(p.page)}</option>)}
                   </select>
                   {kind === "section" && onPage && (
                     <select value={section} onChange={event => setSection(event.target.value)} aria-label="Section">
@@ -221,7 +221,7 @@ export default function GoalsPanel() {
               ) : (
                 <select value={target} onChange={event => setTarget(event.target.value)} aria-label="Page">
                   <option value="">Choose a page</option>
-                  {(pages || []).map(p => <option key={p.page} value={p.page}>{pageLabel(p.page)}</option>)}
+                  {(pages || []).map(p => <option key={p.page} value={p.page}>{pageNamer((pages || []).map(x => x.page))(p.page)}</option>)}
                 </select>
               )}
               <input value={name} onChange={event => setName(event.target.value)} placeholder="Name (optional)" aria-label="Goal name" maxLength={60} />

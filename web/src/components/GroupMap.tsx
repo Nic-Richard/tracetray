@@ -100,8 +100,10 @@ export default function GroupMap({ shifts, map, hues, device, arrows = false, ch
   const changed = groups.filter(g => g.event && g.since);
   const marked = groups.length === 2 && changed.length === 2 && changed.every(g => g.event === "grew" || g.event === "shrank") ? changed.filter(g => g.event === "grew") : changed;
   const events = marked.map(g => ({ g, at: shifts.bins.findIndex(bin => g.since! < bin.to) }));
-  const start = shifts.bins[0].from, span = shifts.bins[last].to - start;
-  const recorded = changes.map(c => ({ ...c, at: (Date.parse(`${c.day}T00:00:00Z`) - start) / span })).filter(c => c.at >= 0 && c.at <= 1);
+  // Placed by week like the group events, since that's what the slider moves through.
+  const recorded = changes.map(c => ({ ...c, ms: Date.parse(`${c.day}T00:00:00Z`) })).filter(c => c.ms >= shifts.bins[0].from)
+    .map(c => ({ ...c, bin: shifts.bins.findIndex(bin => c.ms < bin.to) })).filter(c => c.bin >= 0)
+    .map(c => ({ ...c, at: c.bin / Math.max(1, last) }));
   const bin = shifts.bins[Math.round(t)];
   const ends = mapDirections(map);
   // Biplot: each measure's correlation with the two directions, drawn from the average visit.

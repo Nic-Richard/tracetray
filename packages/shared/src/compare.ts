@@ -8,7 +8,8 @@ export function comparisonGroupScope(scope: ComparisonGroupScope | null | undefi
 
 export function comparisonGoalSummary(goal: NonNullable<ChangeComparison["goal"]>): string {
   if (goal.before === null || goal.after === null) return `${goal.name}: not enough visits to compare goal rates.`;
-  const direction = goal.after > goal.before ? "rose" : goal.after < goal.before ? "fell" : "was unchanged";
+  const same = comparisonRate(goal.before) === comparisonRate(goal.after);
+  const direction = same ? "was about the same" : goal.after > goal.before ? "rose" : "fell";
   const uncertainty = goal.provisional ? "Provisional: still collecting the planned 14 complete days. No conclusion yet."
     : goal.verdict === "unclear" ? "Too few visits or goal completions to tell a change from chance."
     : goal.verdict === "same" ? "No clear difference."

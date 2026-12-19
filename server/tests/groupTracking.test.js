@@ -71,3 +71,9 @@ test("a group with no match in the earlier run isn't reported as growing from no
     const after = { ...run("new", 40), shifts: { groups: { 0: { event: "shrank" } } } };
     assert.equal(biggestShift(run("old", 40), after, 0.1), null);
 });
+
+test("shift shares count visits that never interacted, like the group cards", () => {
+    const { groupShares } = require("../src/lib/groupShifts");
+    const shares = groupShares({ structure: "clear", inactive_count: 50, clusters: [{ id: 0, n: 30, label: "A" }, { id: 1, n: 20, label: "B" }] });
+    assert.deepEqual(shares.map(g => g.share), [0.3, 0.2]);
+});

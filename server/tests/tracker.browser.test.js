@@ -175,3 +175,57 @@ const send = window.fetch; window.fetch = (url, options) => (options.keepalive ?
 test("the tracker is plain ASCII, as it runs under whatever encoding the customer's page has", () => {
     assert.ok(fs.readFileSync(trackerFile).every(byte => byte < 128));
 });
+
+async function trackedPage(run) {
+    const puppeteer = require("puppeteer-core");
+    const batches = [];
+    const server = http.createServer((req, res) => {
+        if (req.url === "/collect") {
+            let body = "";
+            req.on("data", chunk => { body += chunk; });
+            return req.on("end", () => { batches.push(JSON.parse(body)); res.end(); });
+        }
+        if (req.url === "/tracker.js") return res.end(fs.readFileSync(trackerFile));
+        res.setHeader("Content-Type", "text/html");
+        res.end(`<script>window.TraceTray = { endpoint: location.origin + "/collect", key: "tt_test" };</script><script src="/tracker.js"></script><button style="position:fixed;top:300px;left:300px">Buy</button>`);
+    });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    let browser;
+    try {
+        browser = await puppeteer.launch({ executablePath, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+        const page = await browser.newPage();
+        await page.evaluateOnNewDocument(() => Object.defineProperty(navigator, "webdriver", { get: () => false }));
+        await page.setViewport({ width: 1100, height: 800 });
+        await page.goto(`http://127.0.0.1:${server.address().port}/a`, { waitUntil: "load" });
+        await run(page, batches, type => batches.flatMap(batch => batch.events).filter(event => event.type === type));
+    } finally {
+        await browser?.close();
+        server.close();
+    }
+}
+
+test("arriving on a page isn't counted as a cursor pause", { skip: !executablePath && "set TRACKER_TEST_BROWSER to run", timeout: 30000 }, async () => {
+    await trackedPage(async (page, batches, events) => {
+        await wait(700);
+        await page.mouse.move(100, 100);
+        await page.mouse.move(160, 160);
+        await wait(700);
+        await page.mouse.move(220, 220);
+        for (let i = 0; i < 80 && !events("cursor_pause").length; i++) await wait(100);
+        await wait(3500);
+        assert.equal(events("cursor_pause").length, 1);
+    });
+});
+
+test("a route change while the tab is hidden still sends what happened since", { skip: !executablePath && "set TRACKER_TEST_BROWSER to run", timeout: 30000 }, async () => {
+    await trackedPage(async (page, batches, events) => {
+        await page.evaluate(() => {
+            Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+            document.dispatchEvent(new Event("visibilitychange"));
+            document.querySelector("button").click();
+            history.pushState({}, "", "/b");
+        });
+        for (let i = 0; i < 50 && !events("click").length; i++) await wait(100);
+        assert.equal(events("click").length, 1);
+    });
+});

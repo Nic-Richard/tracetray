@@ -104,7 +104,7 @@ function Comparison({ page, change }: { page: string; change: PageChange }) {
   );
 }
 
-export default function BeforeAfter({ page, source }: { page: string; source?: FindingReference }) {
+export default function BeforeAfter({ page, source, onChange }: { page: string; source?: FindingReference; onChange?: () => void }) {
   const api = useApi();
   const { siteKey } = useSite();
   const changes = useLoad(() => api.pageChanges(siteKey, page), [api, siteKey, page]);
@@ -132,6 +132,7 @@ export default function BeforeAfter({ page, source }: { page: string; source?: F
       setSavedChange(added);
       setSelected(added.id);
       changes.reload();
+      onChange?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "That didn't save");
     } finally {
@@ -145,6 +146,7 @@ export default function BeforeAfter({ page, source }: { page: string; source?: F
       setSelected(null);
       setSavedChange(null);
       changes.reload();
+      onChange?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "That wasn't removed");
     }

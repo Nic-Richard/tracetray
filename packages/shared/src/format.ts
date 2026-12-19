@@ -13,6 +13,13 @@ export function isPageGroup(page: string | null | undefined): boolean {
 }
 
 /** "Home" for the root, "Set page" style names for groups, the path otherwise. */
+/** pageLabel, with the address added for pages in this list that would otherwise read the same. */
+export function pageNamer(pages: string[]): (page: string) => string {
+  const seen = new Set<string>(), shared = new Set<string>();
+  for (const page of new Set(pages)) (seen.has(pageLabel(page)) ? shared : seen).add(pageLabel(page));
+  return page => (shared.has(pageLabel(page)) ? `${pageLabel(page)} (${pagePath(page)})` : pageLabel(page));
+}
+
 export function pageLabel(page: string | null | undefined): string {
   const path = pagePath(page);
   if (path === "/" || path === "") return "Home";
@@ -47,8 +54,8 @@ export function compactNumber(value: number): string {
   return String(value);
 }
 
-export function journeyLabel(path: string): string {
-  return path.split(/ -> | → /).map(pageLabel).join(" → ");
+export function journeyLabel(path: string, name: (page: string) => string = pageLabel): string {
+  return path.split(/ -> | → /).map(page => name(page)).join(" → ");
 }
 
 export function countOf(count: number, noun: string): string {

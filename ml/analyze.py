@@ -69,7 +69,11 @@ ONLY_WHEN_ACTED = {"dwell_before_click", "dwell_before_tap"}
 CURSOR_FEATURES = {"pause_rate", "move_density", "distance_per_move", "avg_cursor_velocity", "dwell_before_click",
                    "spatial_entropy", "top_zone_ratio", "centre_zone_ratio", "bottom_zone_ratio"}
 
-FILL_TYPICAL = ONLY_WHEN_ACTED | CURSOR_FEATURES
+# A page that left before it could be measured has no depth, and a visit without a pause has no pause length.
+FILL_TYPICAL = ONLY_WHEN_ACTED | CURSOR_FEATURES | {"scroll_depth_reached", "avg_attention_pause_ms"}
+
+# Per-second rates from a second or two of activity are mostly noise, and large enough to sway a page's averages.
+MIN_RATE_SECONDS = 5
 
 
 
@@ -98,7 +102,7 @@ def load_meta(dataset_dir, site_key, device):
 def active_seconds(df):
     # Older datasets only have the wall-clock duration, which includes time the tab sat in the background.
     active = df["active_ms"] if "active_ms" in df.columns else df["duration_ms"]
-    return (active.fillna(df["duration_ms"]) / 1000).replace(0, np.nan)
+    return (active.fillna(df["duration_ms"]) / 1000).replace(0, np.nan).clip(lower=MIN_RATE_SECONDS)
 
 
 def engineer_desktop_features(df):
@@ -485,7 +489,8 @@ def main(device, site_key):
         "field": field.build(X, km_labels, df["scroll_depth_reached"].to_numpy(), outcome,
             df_raw["source"].fillna("unknown").to_numpy() if "source" in df_raw.columns else None,
             df_raw["start_time"].to_numpy(),
-            (df["clicks"] if "clicks" in df.columns else df["taps"] if "taps" in df.columns else pd.Series(0, index=df.index)).fillna(0).to_numpy() + left_out > 0)
+            (df["clicks"] if "clicks" in df.columns else df["taps"] if "taps" in df.columns else pd.Series(0, index=df.index)).fillna(0).to_numpy() + left_out > 0,
+            df["scroll_bursts"].fillna(0).to_numpy() > 0)
             if "start_time" in df_raw.columns else None
     }
     return df_out, km_labels, cluster_means, k_metrics, quality

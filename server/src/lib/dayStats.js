@@ -1,6 +1,6 @@
 // Totals saved per day, so the busiest screens add up saved rows instead of reading every visit.
 // A day is counted again from the visits themselves, never added to, so a retried batch can't count twice.
-const { Session, DayCount, DayStat, SavedRead } = require("../db/models");
+const { Session, DayCount, DayStat, SavedRead, BY_TIME } = require("../db/models");
 const logger = require("./logger");
 const { ENGAGED } = require("./tracking");
 
@@ -28,6 +28,14 @@ const generation = siteKey => `${generations.get(siteKey) || 0}.${generations.ge
 // Finished days that took a late write, so a count already under way knows it's out of date.
 const lateWrites = new Map();
 
+let byTimeReady = false;
+// Left to itself the database can pick an index that walks every visit a site has to count one day. Naming the
+// right one fails while it's still being built, so it's only named once it's there.
+async function byTime() {
+    byTimeReady ||= (await Session.collection.listIndexes().toArray().catch(() => [])).some(index => JSON.stringify(index.key) === JSON.stringify(BY_TIME));
+    return byTimeReady ? BY_TIME : {};
+}
+
 async function countVisits(siteKey, from, to) {
     const interacted = { $or: ["$summary.mouse_moves", "$summary.taps", "$summary.scrolls"].map(field => ({ $gt: [field, 0] })) };
     const rows = await Session.aggregate([
@@ -39,7 +47,7 @@ async function countVisits(siteKey, from, to) {
             engaged: { $sum: { $cond: [ENGAGED, 1, 0] } },
             last_seen: { $max: "$start_time" }
         } }
-    ]).allowDiskUse(true);
+    ]).allowDiskUse(true).option({ hint: await byTime() });
     return rows.map(({ _id, ...counts }) => ({ page: _id.page ?? null, mobile: _id.mobile, ...counts }));
 }
 
@@ -75,7 +83,8 @@ function needsCount(day, saved, now, settle) {
 
 async function visitDays(siteKey, since, now) {
     const filter = { site_key: siteKey, start_time: since === null ? { $ne: null } : { $gte: since } };
-    const [first, last] = await Promise.all([1, -1].map(order => Session.findOne(filter, { _id: 0, start_time: 1 }).sort({ start_time: order }).lean()));
+    const hint = await byTime();
+    const [first, last] = await Promise.all([1, -1].map(order => Session.findOne(filter, { _id: 0, start_time: 1 }).sort({ start_time: order }).hint(hint).lean()));
     if (!first) return [];
     const days = [];
     // Browsers with a wrong clock can date a visit ahead of today, and it still counts.
@@ -144,4 +153,4 @@ async function forgetDays(siteKey, { through = null, kind = null } = {}) {
     await Promise.all([DayCount.deleteMany(filter), DayStat.deleteMany(filter), ...(kind ? [] : [SavedRead.deleteMany(siteKey ? { site_key: siteKey } : {})])]);
 }
 
-module.exports = { readyDays, savedRead, forgetDays, lateVisit, dayName };
+module.exports = { byTime, readyDays, savedRead, forgetDays, lateVisit, dayName };

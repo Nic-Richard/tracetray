@@ -11,8 +11,8 @@ WEEK_MS = 7 * 24 * 60 * 60 * 1000
 SCALE = 1000
 
 
-def build(X, labels, depth, reached, sources, start_ms, acted=None):
-    """Rows of [x, y, group, reached, depth, source, week, acted] for up to MAX_DOTS visits, x and y in 0 to 1000 on one scale
+def build(X, labels, depth, reached, sources, start_ms, acted=None, scrolled=None):
+    """Rows of [x, y, group, reached, depth, source, week, acted, scrolled] for up to MAX_DOTS visits, x and y in 0 to 1000 on one scale
     for both axes. `reached` is None without a goal; sources index into the returned list, the last being everything else."""
     X = np.asarray(X, dtype=float)
     n = len(X)
@@ -39,9 +39,10 @@ def build(X, labels, depth, reached, sources, start_ms, acted=None):
     depth_pct = np.rint(np.clip(np.nan_to_num(np.asarray(depth, dtype=float)), 0, 1) * 100).astype(int)
 
     acted_flag = np.asarray(acted, dtype=bool) if acted is not None else np.zeros(n, dtype=bool)
+    scrolled_flag = np.asarray(scrolled, dtype=bool) if scrolled is not None else np.ones(n, dtype=bool)
     rng = np.random.default_rng(RANDOM_SEED)
     picked = np.sort(rng.choice(n, size=MAX_DOTS, replace=False)) if n > MAX_DOTS else np.arange(n)
     rows = [[int(xy[i, 0]), int(xy[i, 1]), int(labels[i]), (int(reached[i]) if reached is not None else -1),
-             int(depth_pct[i]), int(source_index[i]), int(week[i]), int(acted_flag[i])] for i in picked]
+             int(depth_pct[i]), int(source_index[i]), int(week[i]), int(acted_flag[i]), int(scrolled_flag[i])] for i in picked]
     return {"dots": rows, "visits": n, "sources": top + (["Other"] if other < len(set(names)) else []),
             "weeks": {"from": first, "n": int(week.max()) + 1}, "explained": round(float(pca.explained_variance_ratio_.sum()), 3)}

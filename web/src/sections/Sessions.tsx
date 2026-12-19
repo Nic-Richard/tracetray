@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { pageLabel, timeAgo, visitDuration } from "@tracetray/shared";
+import { pageLabel, pageNamer, timeAgo, visitDuration } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -31,6 +31,7 @@ export default function Sessions() {
   const timeseries = useLoad(() => api.timeseries(siteKey, null, 84), [api, siteKey]);
   const sessions = useLoad(() => api.recentSessions(siteKey, 100, { from: range.from, to: range.to, device: device === "all" ? null : device }), [api, siteKey, range.from, range.to, device]);
   const pages = useMemo(() => [...new Set((sessions.data ?? []).map(s => s.page))].sort((a, b) => pageLabel(a).localeCompare(pageLabel(b))), [sessions.data]);
+  const name = useMemo(() => pageNamer(pages), [pages]);
   // A page picked on another site or in other dates may have no visits here.
   const picked = pages.includes(page) ? page : "";
   const rows = (sessions.data ?? []).filter(s => !picked || s.page === picked).slice(0, SHOWN);
@@ -56,11 +57,11 @@ export default function Sessions() {
           {sessions.data.length === 0 ? <p className="empty">No finished visits {label}.</p> : (
             <>
               <div className="panel-head">
-                <h2>{page ? pageLabel(page) : "All pages"}</h2>
+                <h2>{page ? name(page) : "All pages"}</h2>
                 <div className="end">
                   <select className="visits-filter" aria-label="Show visits to" value={picked} onChange={event => setPage(event.target.value)}>
                     <option value="">All pages</option>
-                    {pages.map(p => <option key={p} value={p}>{pageLabel(p)}</option>)}
+                    {pages.map(p => <option key={p} value={p}>{name(p)}</option>)}
                   </select>
                 </div>
               </div>
@@ -72,7 +73,7 @@ export default function Sessions() {
                     {rows.map(s => (
                       <tr key={s.session_id}>
                         <td>{timeAgo(s.start_time)}</td>
-                        <td><span className="cell-page"><Link to={open(s.page)} title={s.page}>{pageLabel(s.page)}</Link></span></td>
+                        <td><span className="cell-page"><Link to={open(s.page)} title={s.page}>{name(s.page)}</Link></span></td>
                         <td className="hide-sm">{s.source ?? ""}</td>
                         <td><span className="device"><span className="dot" style={{ background: s.device_type === "mobile" ? "var(--mobile)" : "var(--desktop)" }} />{s.device_type === "mobile" ? "Phone" : "Desktop"}</span></td>
                         <td className="right num">{visitDuration(s.summary?.duration_ms)}</td>

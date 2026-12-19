@@ -398,7 +398,9 @@ function handleRouteChange(replaced) {
         sessionData.page = maskPage(nextPage);
         return;
     }
-    exportSession();
+    // A hidden tab has already sent its final batch, so anything logged since needs one of its own.
+    if (sessionExported && unsentEvents.length) sendBatch(true);
+    else exportSession();
     resetSession(nextPage, previousPage);
     awaitPageLoad();
 }
@@ -436,7 +438,8 @@ if (!IS_MOBILE) {
         const pauseDuration = now - lastMoveTime;
         lastMoveTime = now;
 
-        if (pauseDuration > PAUSE_THRESHOLD) {
+        // Before the first position there's nowhere the cursor was resting.
+        if (pauseDuration > PAUSE_THRESHOLD && lastX !== null) {
             logEvent("cursor_pause", {
                 duration: pauseDuration,
                 x: e.clientX,

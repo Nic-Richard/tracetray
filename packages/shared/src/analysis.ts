@@ -274,7 +274,7 @@ export function whatPeopleDid(field: NonNullable<VisitorField["field"]>, section
   const pastFirst = sections.length > 1 ? sections[1].from * 100 : 50;
   const counts = { left: leftCount, stayed: 0, read: 0, acted: 0 };
   const scale = field.visits / field.dots.length;
-  for (const d of field.dots) counts[d[7] ? "acted" : d[4] >= pastFirst ? "read" : "stayed"] += scale;
+  for (const d of field.dots) counts[d[7] ? "acted" : d[4] >= pastFirst && d[8] !== 0 ? "read" : "stayed"] += scale;
   const labels = { left: "Left without doing anything", stayed: "Stayed near the top", read: "Read on past the first section", acted: "Clicked or tapped" } as const;
   return {
     total,

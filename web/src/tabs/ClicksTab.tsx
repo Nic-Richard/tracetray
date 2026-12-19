@@ -21,7 +21,7 @@ function existingGoal(goals: Goal[], click: ClickCount) {
     : sameText(g.match.text, click.text) && (!g.match.tag || g.match.tag === click.tag?.toUpperCase())));
 }
 
-export default function ClicksTab({ clicks, page }: { clicks: ClickCount[]; page: string }) {
+export default function ClicksTab({ clicks, page, onGoalAdded }: { clicks: ClickCount[]; page: string; onGoalAdded?: () => void }) {
   const askAbout = useAskAbout();
   const api = useApi();
   const { siteKey } = useSite();
@@ -36,6 +36,7 @@ export default function ClicksTab({ clicks, page }: { clicks: ClickCount[]; page
     try {
       await api.addGoal(siteKey, { name: click.text, type: "click", match: goalFor(click) });
       goals.reload();
+      onGoalAdded?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The goal wasn't saved");
     } finally {

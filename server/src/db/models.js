@@ -35,7 +35,8 @@ const sessionSchema = new mongoose.Schema({
 }, { strict: false });
 // The dashboard's counts filter on these, and holding them in the index saves reading every visit.
 const INTERACTED = { "summary.mouse_moves": 1, "summary.taps": 1, "summary.scrolls": 1 };
-sessionSchema.index({ site_key: 1, start_time: -1, page: 1, end_time: 1, device_type: 1, visitor_id: 1, ...INTERACTED });
+const BY_TIME = { site_key: 1, start_time: -1, page: 1, end_time: 1, device_type: 1, visitor_id: 1, ...INTERACTED };
+sessionSchema.index(BY_TIME);
 sessionSchema.index({ site_key: 1, session_id: 1 }, { unique: true });
 sessionSchema.index({ site_key: 1, visitor_id: 1, start_time: 1 });
 sessionSchema.index({ site_key: 1, goal_hits: 1 });
@@ -194,4 +195,4 @@ const AccountDeletion = mongoose.model("AccountDeletion", new mongoose.Schema({
     expires_at: { type: Date, expires: 0 }
 }), "account_deletions");
 
-module.exports = { Account, Session, AnalysisResult, BugReport, PageDay, DayCount, DayStat, SavedRead, PageShot, AccountDeletion };
+module.exports = { BY_TIME, Account, Session, AnalysisResult, BugReport, PageDay, DayCount, DayStat, SavedRead, PageShot, AccountDeletion };

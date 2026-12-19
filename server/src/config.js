@@ -7,6 +7,7 @@ const ALL_REFRESH_COOLDOWN_MS = 60 * 60 * 1000;
 const ABANDON_THRESHOLD_MS = 10 * 60 * 1000;
 // Overview panels read raw events, so busy sites are capped to their newest sessions.
 const RECENT_SESSION_LIMIT = 2000;
+const ANALYSES_AT_ONCE = 2;
 
 module.exports = {
     MONGODB_URI,
@@ -15,5 +16,6 @@ module.exports = {
     PAGE_REFRESH_COOLDOWN_MS,
     ALL_REFRESH_COOLDOWN_MS,
     ABANDON_THRESHOLD_MS,
-    RECENT_SESSION_LIMIT
+    RECENT_SESSION_LIMIT,
+    ANALYSES_AT_ONCE
 };

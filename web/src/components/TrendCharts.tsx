@@ -33,7 +33,7 @@ type Change = { day: string; note: string | null };
 
 function marks(series: UxTrendPoint[], changes: Change[]) {
   const first = Date.parse(series[0].week_start);
-  return changes.map(change => (Date.parse(`${change.day}T00:00:00Z`) - first) / WEEK_MS).filter(at => at >= 0 && at <= series.length - 1);
+  return changes.map(change => (Date.parse(`${change.day}T00:00:00Z`) - first) / WEEK_MS).filter(at => at >= 0 && at < series.length).map(at => Math.min(at, series.length - 1));
 }
 
 function MeasureCard({ measure, points, theme, changes }: { measure: Measure; points: UxTrendPoint[]; theme: number; changes: Change[] }) {

@@ -2,7 +2,7 @@
 // once it has reached every earlier step first; other pages in between don't matter.
 const crypto = require("crypto");
 const { Session, DayStat } = require("../db/models");
-const { readyDays, forgetDays } = require("./dayStats");
+const { readyDays, forgetDays, byTime } = require("./dayStats");
 const { journeysOf, pageNames } = require("./goals");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,7 +34,7 @@ async function countFunnels(siteKey, funnels, from, to) {
     const cursor = Session.find(
         { site_key: siteKey, visitor_id: { $ne: null }, start_time: { $gte: from, $lt: to } },
         { _id: 0, visitor_id: 1, page: 1, page_path: 1, device_type: 1, start_time: 1, end_time: 1 }
-    ).sort({ start_time: 1 }).lean().cursor();
+    ).sort({ start_time: 1 }).hint(await byTime()).lean().cursor();
     const visitors = new Map();
     for await (const s of cursor) {
         if (!visitors.has(s.visitor_id)) visitors.set(s.visitor_id, []);

@@ -4,7 +4,7 @@ module.exports = function scrollFeatures(session) {
     const pageLoad = events.find(e => e.type === "page_load");
 
     // Only a page_load measured after the page loaded has a real depth; earlier ones read as fully scrolled.
-    let maxScrollDepth = pageLoad?.measured === true && typeof pageLoad.scroll_depth === "number" ? pageLoad.scroll_depth : 0;
+    let maxScrollDepth = pageLoad?.measured === true && typeof pageLoad.scroll_depth === "number" ? pageLoad.scroll_depth : null;
     let directionChanges = 0;
     let scrollBursts = scrolls.length > 0 ? 1 : 0;
     let upwardDistance = 0;
@@ -15,7 +15,7 @@ module.exports = function scrollFeatures(session) {
 
     for (const scroll of scrolls) {
         if (typeof scroll.scroll_depth === "number") {
-            maxScrollDepth = Math.max(maxScrollDepth, scroll.scroll_depth);
+            maxScrollDepth = Math.max(maxScrollDepth ?? 0, scroll.scroll_depth);
         }
 
         const delta = scroll.delta || 0;
@@ -39,7 +39,7 @@ module.exports = function scrollFeatures(session) {
     }
 
     return {
-        scroll_depth_reached: Math.min(1, maxScrollDepth),
+        scroll_depth_reached: maxScrollDepth === null ? null : Math.min(1, maxScrollDepth),
         scroll_direction_changes: directionChanges,
         scroll_bursts: scrollBursts,
         upward_scroll_distance: upwardDistance,

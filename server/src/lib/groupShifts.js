@@ -7,7 +7,8 @@ function groupShares(result, device = "desktop") {
     // Groups that didn't hold up aren't real, so they can't shift.
     if (source?.structure === "none") return [];
     const clusters = source?.clusters || [];
-    const total = clusters.reduce((sum, c) => sum + (c.n || 0), 0) || 1;
+    // Every visit on the device, as on the group cards, including those that never interacted.
+    const total = clusters.reduce((sum, c) => sum + (c.n || 0), source?.inactive_count || 0) || 1;
     const interpretation = result.interpretation || result.ai_interpretation || {};
     const stories = (mobile ? interpretation.mobile_cluster_stories : interpretation.cluster_stories) || {};
     return clusters.map(c => ({ id: c.id, group: stories[c.id]?.headline || c.label, track: c.track?.id || null, share: (c.n || 0) / total }));

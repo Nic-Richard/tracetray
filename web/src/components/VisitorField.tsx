@@ -139,7 +139,9 @@ export default function VisitorField({ field, goal, sections, changes, groups, g
         ctx.globalAlpha = 1; ctx.stroke();
         ctx.font = '600 12.5px "Instrument Sans", sans-serif'; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = cssVar("--panel");
         const label = `${g.name} ${percent(share, 0)}`;
-        ctx.strokeText(label, x, y - r - 7); ctx.fillStyle = cssVar("--ink"); ctx.fillText(label, x, y - r - 7); ctx.textAlign = "left";
+        const half = ctx.measureText(label).width / 2 + 3, wide = ctx.canvas.width / ctx.getTransform().a;
+        const lx = Math.min(Math.max(x, half), wide - half), ly = Math.max(y - r - 7, 13);
+        ctx.strokeText(label, lx, ly); ctx.fillStyle = cssVar("--ink"); ctx.fillText(label, lx, ly); ctx.textAlign = "left";
       }
     }
   };

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type React from "react";
-import { pageLabel, pathStepStats, percent, type PathFunnel } from "@tracetray/shared";
+import { pageLabel, pageNamer, pathStepStats, percent, type PathFunnel } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -114,7 +114,7 @@ export default function ExpectedPaths() {
                 <li key={i}>
                   <select value={step} onChange={event => setSteps(steps.map((s, j) => j === i ? event.target.value : s))} aria-label={`Step ${i + 1}`}>
                     <option value="">Choose step {i + 1}</option>
-                    {(pages || []).map(p => <option key={p.page} value={p.page}>{pageLabel(p.page)}</option>)}
+                    {(pages || []).map(p => <option key={p.page} value={p.page}>{pageNamer((pages || []).map(x => x.page))(p.page)}</option>)}
                   </select>
                   {steps.length > 2 && <button type="button" className="link-button danger" onClick={() => setSteps(steps.filter((_, j) => j !== i))}>Remove</button>}
                 </li>
