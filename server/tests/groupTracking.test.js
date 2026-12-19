@@ -65,3 +65,9 @@ test("a tracked group keeps its name while it still roughly fits", () => {
     assert.equal(name({ previous_key: "skimmers" }), "skimmers");
     assert.equal(name({ previous_key: "deep_readers" }), "header_scanners", "a name that no longer fits isn't kept");
 });
+
+test("a group with no match in the earlier run isn't reported as growing from nothing", () => {
+    const run = (track, share) => ({ clusters: [{ id: 0, n: share, label: "A", track: { id: track } }, { id: 1, n: 100 - share, label: "B", track: { id: "b" } }] });
+    const after = { ...run("new", 40), shifts: { groups: { 0: { event: "shrank" } } } };
+    assert.equal(biggestShift(run("old", 40), after, 0.1), null);
+});

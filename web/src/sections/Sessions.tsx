@@ -31,12 +31,14 @@ export default function Sessions() {
   const timeseries = useLoad(() => api.timeseries(siteKey, null, 84), [api, siteKey]);
   const sessions = useLoad(() => api.recentSessions(siteKey, 100, { from: range.from, to: range.to, device: device === "all" ? null : device }), [api, siteKey, range.from, range.to, device]);
   const pages = useMemo(() => [...new Set((sessions.data ?? []).map(s => s.page))].sort((a, b) => pageLabel(a).localeCompare(pageLabel(b))), [sessions.data]);
-  const rows = (sessions.data ?? []).filter(s => !page || s.page === page).slice(0, SHOWN);
+  // A page picked on another site or in other dates may have no visits here.
+  const picked = pages.includes(page) ? page : "";
+  const rows = (sessions.data ?? []).filter(s => !picked || s.page === picked).slice(0, SHOWN);
   const open = (target: string) => {
     const next = new URLSearchParams(search);
     next.set("page", target);
     next.delete("group");
-    return { pathname: "/pages/overview", search: `?${next}` };
+    return { pathname: "/pages", search: `?${next}` };
   };
 
   return (
@@ -56,7 +58,7 @@ export default function Sessions() {
               <div className="panel-head">
                 <h2>{page ? pageLabel(page) : "All pages"}</h2>
                 <div className="end">
-                  <select className="visits-filter" aria-label="Show visits to" value={page} onChange={event => setPage(event.target.value)}>
+                  <select className="visits-filter" aria-label="Show visits to" value={picked} onChange={event => setPage(event.target.value)}>
                     <option value="">All pages</option>
                     {pages.map(p => <option key={p} value={p}>{pageLabel(p)}</option>)}
                   </select>

@@ -89,6 +89,10 @@ async function recentWins(site, start) {
         const goal = change.comparison_version === 2 ? goalForChange(site, change).goal : await mainGoalFor(site.key, change.page);
         if (!goal) continue;
         const result = await compareAroundChange(site.key, change.page, change.day, end, goal, change.finding?.device);
+        if (result.goal?.verdict !== "better") continue;
+        // Already in last week's email.
+        const earlier = await compareAroundChange(site.key, change.page, change.day, start, goal, change.finding?.device);
+        if (earlier.goal?.verdict === "better") continue;
         if (result.goal?.verdict === "better") wins.push({ page: change.page, day: change.day, note: change.note, goal: goal.name, before: result.goal.before, after: result.goal.after });
     }
     return wins.slice(0, 3);
@@ -99,7 +103,9 @@ async function siteSummary(site, start) {
     const [week, prev] = await Promise.all([pageTotals(site.key, start, end), pageTotals(site.key, prevStart, start)]);
     const sum = (map, key) => [...map.values()].reduce((s, r) => s + r[key], 0);
     const visits = sum(week, "visits"), previous = sum(prev, "visits");
-    const pages = [...week.values()].map(r => ({ page: r._id, visits: r.visits, change: change(r.visits, prev.get(r._id)?.visits || 0) }))
+    // Pages with visits only the week before are included, so a page that went quiet can be the mover.
+    const either = new Map([...[...prev.keys()].map(id => [id, { _id: id, visits: 0 }]), ...week]);
+    const pages = [...either.values()].map(r => ({ page: r._id, visits: r.visits, change: change(r.visits, prev.get(r._id)?.visits || 0) }))
         .sort((a, b) => b.visits - a.visits);
     const mover = pages
         .filter(p => p.change !== null && Math.max(p.visits, prev.get(p.page)?.visits || 0) >= MIN_MOVER_VISITS)
@@ -109,7 +115,7 @@ async function siteSummary(site, start) {
         visits,
         change: change(visits, previous),
         mobileShare: visits ? sum(week, "mobile") / visits : 0,
-        topPages: pages.slice(0, 3),
+        topPages: pages.filter(p => p.visits > 0).slice(0, 3),
         mover: mover && Math.abs(mover.change) >= 0.25 ? mover : null,
         shifts: await groupShifts(site.key, start, end),
         goals: await goalLines(site, start),

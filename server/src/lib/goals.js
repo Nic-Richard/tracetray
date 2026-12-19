@@ -119,7 +119,7 @@ function journeysOf(sessions) {
 function pageGoalMarks(goals, journey) {
     const marks = new Map();
     for (const goal of goals.filter(g => g.type === "page")) {
-        const reachedAt = journey.findIndex(s => isGoalPage(goal, s));
+        const reachedAt = journey.findLastIndex(s => isGoalPage(goal, s));
         if (reachedAt <= 0) continue;
         for (const s of journey.slice(0, reachedAt)) {
             if (isGoalPage(goal, s) || !appliesTo(goal, s)) continue;

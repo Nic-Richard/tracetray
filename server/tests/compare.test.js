@@ -79,10 +79,10 @@ test("the account schema retains finding and goal snapshots without a database w
     assert.equal(saved.sites[0].page_changes[0].comparison_version, 2);
 });
 
-function comparisons() {
+function comparisons(installed = null) {
     const queries = [];
     const lib = load("lib/compare.js", {
-        "../db/models": { Session: { async aggregate(pipeline) {
+        "../db/models": { Session: { findOne: () => ({ sort: () => ({ lean: async () => installed }) }), async aggregate(pipeline) {
             queries.push(pipeline[0].$match);
             const reached = queries.length % 2 ? 100 : 300;
             return [{ total: [{ visits: 1000, mobile: 0, engaged: 400, duration: 10000, actions: 2, depth: 0.5, reached }],
@@ -92,6 +92,15 @@ function comparisons() {
     });
     return { lib, queries };
 }
+
+test("days before the site's first visit aren't counted as quiet ones", async () => {
+    const at = day => Date.parse(`${day}T00:00:00Z`);
+    const { lib, queries } = comparisons({ start_time: at("2026-09-26") + 3600000 });
+    const result = await lib.compareAroundChange("tt", "/products", "2026-10-01", at("2026-10-16"), goal, "desktop");
+    assert.equal(queries[0].start_time.$gte, at("2026-09-26"));
+    assert.equal(result.before.visitsPerDay, 200);
+    assert.equal(result.after.visitsPerDay, 1000 / 14);
+});
 
 test("comparisons exclude the change day, use complete UTC days and pin the device", async () => {
     const { lib, queries } = comparisons();

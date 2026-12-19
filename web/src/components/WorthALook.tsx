@@ -24,6 +24,7 @@ export default function WorthALook({ findings, error }: { findings: Finding[] | 
     const next = new URLSearchParams(search);
     next.set("page", finding.page);
     next.delete("group");
+    if (finding.device) next.set("device", finding.device);
     return { pathname: `/pages/${finding.tab}`, search: `?${next}` };
   };
   return (

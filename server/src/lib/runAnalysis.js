@@ -85,7 +85,7 @@ async function runAnalysis(siteKey, pageFilter = null, { historyDays = null } = 
         clusterResult.click_summary = await getClickSummary(siteKey, pageFilter, 15, buildView({ historyDays }));
 
         try {
-            const previous = await AnalysisResult.findOne({ site_key: siteKey, page: clusterResult.page }).sort({ ran_at: -1 }).lean();
+            const previous = await AnalysisResult.findOne({ site_key: siteKey, page: clusterResult.page, k: { $gt: 0 } }).sort({ ran_at: -1 }).lean();
             trackGroups(previous, clusterResult);
         } catch (err) {
             logger.error("group tracking failed:", err);

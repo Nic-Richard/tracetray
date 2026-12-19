@@ -8,8 +8,10 @@ const OTHER = "other", LEFT = "left";
 type Band = { x0: number; y0: number; x1: number; y1: number; h: number };
 type Node = { x: number; y: number; h: number; n: number; out: number; in: number };
 
-const label = (key: string) => (key.endsWith(OTHER) ? "Other pages" : key.endsWith(LEFT) ? "Left" : pageLabel(key.slice(key.indexOf(":") + 1)));
-const sortKey = (key: string, rank: Map<string, number>) => (key.endsWith(LEFT) ? 99 : key.endsWith(OTHER) ? 98 : rank.get(key.slice(key.indexOf(":") + 1)) ?? 97);
+const pageOf = (key: string) => key.slice(key.indexOf(":") + 1);
+const isOther = (key: string) => pageOf(key) === OTHER, isLeft = (key: string) => pageOf(key) === LEFT;
+const label = (key: string) => (isOther(key) ? "Other pages" : isLeft(key) ? "Left" : pageLabel(pageOf(key)));
+const sortKey = (key: string, rank: Map<string, number>) => (isLeft(key) ? 99 : isOther(key) ? 98 : rank.get(pageOf(key)) ?? 97);
 
 export default function SiteFlow({ flow }: { flow: SiteFlowData }) {
   const box = useRef<HTMLDivElement>(null);
@@ -47,7 +49,9 @@ export default function SiteFlow({ flow }: { flow: SiteFlowData }) {
     if (!width || !layout.routes.length) return null;
     const colW = (width - 118) / (STEPS - 1);
     const cols = Array.from({ length: STEPS }, (_, i) => [...layout.nodes].filter(([key]) => Number(key[0]) === i).sort((a, b) => sortKey(a[0], layout.rank) - sortKey(b[0], layout.rank)));
-    const scale = Math.min(...cols.filter(c => c.length).map(c => (HEIGHT - TOP - (c.length - 1) * GAP) / c.reduce((sum, r) => sum + r[1], 0)));
+    // Each node needs room for its label, so a full column makes the chart taller.
+    const height = Math.max(HEIGHT, TOP + Math.max(...cols.map(c => c.length)) * (GAP + 14));
+    const scale = Math.min(...cols.filter(c => c.length).map(c => (height - TOP - (c.length - 1) * GAP) / c.reduce((sum, r) => sum + r[1], 0)));
     const at = new Map<string, Node>();
     cols.forEach((col, i) => {
       let y = TOP;
@@ -61,7 +65,7 @@ export default function SiteFlow({ flow }: { flow: SiteFlowData }) {
       band.set(key, { x0: from.x + NODE_W, y0: from.y + from.out, x1: to.x, y1: to.y + to.in, h });
       from.out += h; to.in += h;
     }
-    return { at, band };
+    return { at, band, height };
   }, [layout, width]);
 
   const shape = (b: Band, f = 1) => {
@@ -78,26 +82,27 @@ export default function SiteFlow({ flow }: { flow: SiteFlowData }) {
 
   useEffect(() => { if (picked && !layout.nodes.has(picked)) setPicked(null); }, [layout, picked]);
 
-  // One pass when the flow first shows: each dot stands for ten journeys on their real route.
+  // One pass when the flow first shows: each dot stands for ten journeys on their real route, or more on busy sites.
   const played = useRef(false);
   useEffect(() => {
     if (!geometry || played.current || reducedMotion()) return;
     played.current = true;
     const el = canvas.current!, ratio = window.devicePixelRatio || 1;
-    el.width = width * ratio; el.height = (HEIGHT + 4) * ratio;
+    el.width = width * ratio; el.height = (geometry.height + 4) * ratio;
     const c = el.getContext("2d")!;
     c.scale(ratio, ratio);
     const style = getComputedStyle(el), hot = style.getPropertyValue("--goal").trim() || "#f5a040", cool = style.getPropertyValue("--d-neutral").trim() || "#888";
+    const each = Math.max(10, Math.ceil(flow.total / 600));
     const dots: { route: (typeof layout.routes)[number]; delay: number; lane: number }[] = [];
-    for (const route of layout.routes) for (let i = 0; i < Math.round(route.n / 10); i++) dots.push({ route, delay: ((dots.length * 0.6180339) % 1) * 0.3, lane: (dots.length * 0.381966) % 1 });
+    for (const route of layout.routes) for (let i = 0; i < Math.round(route.n / each); i++) dots.push({ route, delay: ((dots.length * 0.6180339) % 1) * 0.3, lane: (dots.length * 0.381966) % 1 });
     return tween(2800, f => {
-      c.clearRect(0, 0, width, HEIGHT + 4);
+      c.clearRect(0, 0, width, geometry.height + 4);
       if (f >= 1) return;
       for (const d of dots) {
         const p = ((f - d.delay) / 0.7) * 4, i = Math.floor(p);
         if (p < 0 || i >= d.route.links.length) continue;
         const b = geometry.band.get(d.route.links[i])!, u = p - i, e = ease(u);
-        c.fillStyle = d.route.links[i].endsWith(LEFT) ? cool : hot;
+        c.fillStyle = isLeft(d.route.links[i].split(">")[1]) ? cool : hot;
         c.beginPath(); c.arc(b.x0 + (b.x1 - b.x0) * u, b.y0 + (b.y1 - b.y0) * e + b.h * d.lane, 2, 0, 7); c.fill();
       }
     });
@@ -114,10 +119,10 @@ export default function SiteFlow({ flow }: { flow: SiteFlowData }) {
     <div className="flow" ref={box}>
       {geometry && (
         <>
-          <svg width={width} height={HEIGHT + 4} role="group" aria-label="Where journeys go, step by step. Choose a page to light the journeys through it.">
+          <svg width={width} height={geometry.height + 4} role="group" aria-label="Where journeys go, step by step. Choose a page to light the journeys through it.">
             <g className={`flow-ribbons${lit ? " picked" : ""}`}>
               {[...layout.links.keys()].map(key => (
-                <path key={key} className={`ribbon${key.endsWith(LEFT) ? " out" : ""}${part.has(key) ? " lit" : ""}`} d={shape(geometry.band.get(key)!)}
+                <path key={key} className={`ribbon${isLeft(key.split(">")[1]) ? " out" : ""}${part.has(key) ? " lit" : ""}`} d={shape(geometry.band.get(key)!)}
                   onPointerMove={event => { const [a, b] = key.split(">"); place(event, `${label(a)} → ${label(b)}`, `${layout.links.get(key)!.toLocaleString()} journeys, ${percent(layout.links.get(key)! / geometry.at.get(a)!.n)} of those at ${label(a)}`); }}
                   onPointerLeave={() => setTip(null)} />
               ))}
@@ -132,8 +137,8 @@ export default function SiteFlow({ flow }: { flow: SiteFlowData }) {
                 onClick={() => setPicked(picked === key ? null : key)}
                 onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPicked(picked === key ? null : key); } }}>
                 <rect className="hit" x={node.x - 4} y={node.y - 22} width={112} height={node.h + 26} />
-                <rect className={key.endsWith(LEFT) ? "left" : "page"} x={node.x} y={node.y} width={NODE_W} height={node.h} rx={2} />
-                <text className={key.endsWith(LEFT) || key.endsWith(OTHER) ? "" : "ink"} x={node.x} y={node.y - 7}>{label(key)} {node.n.toLocaleString()}</text>
+                <rect className={isLeft(key) ? "left" : "page"} x={node.x} y={node.y} width={NODE_W} height={node.h} rx={2} />
+                <text className={isLeft(key) || isOther(key) ? "" : "ink"} x={node.x} y={node.y - 7}>{label(key)} {node.n.toLocaleString()}</text>
               </g>
             ))}
           </svg>

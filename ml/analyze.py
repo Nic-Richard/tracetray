@@ -452,7 +452,12 @@ def main(device, site_key):
     print(f"\nk={best_k} silhouette={sil:.3f} null_max={max(null) if null else '-'} stability={stab} structure={verdict}")
 
     df["cluster_km"] = km_labels
-    cluster_means = df.groupby("cluster_km")[engineered].mean()
+    left_out = df_raw["goal_actions"].fillna(0).to_numpy() if "goal_actions" in df_raw.columns else np.zeros(n_sessions)
+    described = df.copy()
+    rate = "click_rate" if device == "desktop" else "tap_rate"
+    if rate in described.columns:
+        described[rate] = described[rate].fillna(0) + (left_out / described["duration_s"]).fillna(0)
+    cluster_means = described.groupby("cluster_km")[engineered].mean()
     names = label_desktop_clusters(cluster_means) if device == "desktop" else label_mobile_clusters(cluster_means)
 
     df_out = df[["session_id"] + engineered + ["cluster_km"]].copy()
@@ -480,7 +485,7 @@ def main(device, site_key):
         "field": field.build(X, km_labels, df["scroll_depth_reached"].to_numpy(), outcome,
             df_raw["source"].fillna("unknown").to_numpy() if "source" in df_raw.columns else None,
             df_raw["start_time"].to_numpy(),
-            (df["clicks"] if "clicks" in df.columns else df["taps"] if "taps" in df.columns else pd.Series(0, index=df.index)).fillna(0).to_numpy() > 0)
+            (df["clicks"] if "clicks" in df.columns else df["taps"] if "taps" in df.columns else pd.Series(0, index=df.index)).fillna(0).to_numpy() + left_out > 0)
             if "start_time" in df_raw.columns else None
     }
     return df_out, km_labels, cluster_means, k_metrics, quality

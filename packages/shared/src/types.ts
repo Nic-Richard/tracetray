@@ -451,6 +451,7 @@ export interface Finding {
   detail: string;
   /** Which tab of the page shows it. */
   tab: "attention" | "visitors";
+  device?: Device;
   /** A share from 0 to 1, drawn as the ring. */
   figure: number;
 }

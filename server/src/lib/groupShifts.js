@@ -27,7 +27,10 @@ function biggestShift(before, after, minShift) {
     let best = null;
     for (const g of now) {
         if (!confirmed.has(g.id)) continue;
-        const shift = { group: g.group, from: earlier.get(keyOf(g)) ?? 0, to: g.share };
+        // Without a match in the earlier run there's no share to report, unless the group is new.
+        const from = earlier.get(keyOf(g)) ?? (after.shifts.groups[g.id].event === "appeared" ? 0 : null);
+        if (from === null) continue;
+        const shift = { group: g.group, from, to: g.share };
         if (Math.abs(shift.to - shift.from) >= minShift && (!best || Math.abs(shift.to - shift.from) > Math.abs(best.to - best.from))) best = shift;
     }
     return best;

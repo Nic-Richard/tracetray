@@ -219,7 +219,7 @@ function FieldPanel({ loaded, grouped, focus, noun, groups }: { loaded: ReturnTy
   }
   return (
     <section className="panel field-panel">
-      <div className="panel-head"><h2>{data.field.visits.toLocaleString()} visits, one dot each</h2></div>
+      <div className="panel-head"><h2>{data.field.dots.length < data.field.visits ? `${data.field.dots.length.toLocaleString()} of ${data.field.visits.toLocaleString()} visits, one dot each` : `${data.field.visits.toLocaleString()} visits, one dot each`}</h2></div>
       <div className="panel-body">
         <VisitorField field={data.field} goal={data.goal} sections={data.sections} changes={data.changes} groups={groups} grouped={grouped} focus={focus} noun={noun} />
         <p className="muted field-note">Distances on the map are approximate.</p>

@@ -79,7 +79,7 @@ async function getTimeseries(siteKey, { days = 14, page = null, from = null, to 
     const firstDay = from || new Date(Date.now() - (days - 1) * DAY_MS).toISOString().slice(0, 10);
     const cutoff = Date.parse(`${firstDay}T00:00:00Z`);
     const end = to ? Date.parse(`${to}T00:00:00Z`) : null;
-    if (from) days = Math.max(1, Math.round((Math.min(end, Date.now()) - cutoff) / DAY_MS));
+    if (from) days = Math.max(1, Math.ceil((Math.min(end, Date.now()) - cutoff) / DAY_MS));
     const filter = within({
         site_key: siteKey,
         end_time: { $ne: null },

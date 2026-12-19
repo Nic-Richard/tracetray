@@ -267,11 +267,11 @@ export default function PageView({ onPickPage, onJump }: { onPickPage: () => voi
         {stats.data && goalKnown && (tab === "attention" || tab === "clicks") && (
           <div key={goal?.id} className="merged-tabs">
             {tab === "clicks" && <ClicksTab clicks={stats.data.click_summary} page={page} />}
-            <AttentionTab page={page} result={stats.data.last_analysis} />
+            <AttentionTab key={stats.data.last_analysis?.ran_at} page={page} result={stats.data.last_analysis} />
             {tab !== "clicks" && <ClicksTab clicks={stats.data.click_summary} page={page} />}
           </div>
         )}
-        {stats.data && goalKnown && tab === "trends" && <TrendsTab key={goal?.id} page={page} />}
+        {stats.data && goalKnown && tab === "trends" && <TrendsTab key={`${goal?.id}|${stats.data.last_analysis?.ran_at}`} page={page} />}
         </Suspense>
       </div>
     </>

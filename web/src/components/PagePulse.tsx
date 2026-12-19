@@ -70,7 +70,7 @@ export default function PagePulse({ page, timeseries, error, goal, result }: {
       </div>
       <Timeline series={timeseries.series} changes={changes.data || []} />
       <DataTable caption={`Visits per day, ${label}`} head={["Day (UTC)", "Desktop", "Phones", "Engaged"]}
-        rows={timeseries.series.filter(d => d.date >= days[from] && d.date <= days[to - 1]).map(d => [d.date, device === "mobile" ? 0 : d.desktop, device === "desktop" ? 0 : d.mobile, d.engaged])} />
+        rows={timeseries.series.filter(d => d.date >= days[from] && d.date <= days[to - 1]).map(d => [d.date, device === "mobile" ? 0 : d.desktop, device === "desktop" ? 0 : d.mobile, device === "desktop" ? d.engaged_desktop ?? d.engaged : device === "mobile" ? d.engaged - (d.engaged_desktop ?? 0) : d.engaged])} />
       <div className="pulse-key">
         {device !== "mobile" && <span><i style={{ background: "var(--desktop)" }} />Desktop</span>}
         {device !== "desktop" && <span><i style={{ background: "var(--mobile)" }} />Phones</span>}

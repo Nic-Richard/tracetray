@@ -132,3 +132,9 @@ test("attention goal input is checked: a kind, a sensible depth and time, and a 
     assert.deepEqual(parseGoal({ name: "x", type: "attention", match: { kind: "section", section: "Comments", depths: { desktop: 0.8 } } }).goal.match,
         { kind: "section", seconds: 0, section: "Comments", depths: { desktop: 0.8 } });
 });
+
+test("a journey that starts on the goal page still counts the visits before the return", () => {
+    const goal = { id: "g", type: "page", match: { page: "https://shop.example/thanks" }, pages: [] };
+    const journey = ["thanks", "shop", "cart", "thanks"].map((name, i) => ({ session_id: `${name}${i}`, page: `https://shop.example/${name}` }));
+    assert.deepEqual([...pageGoalMarks([goal], journey).keys()], ["shop1", "cart2"]);
+});

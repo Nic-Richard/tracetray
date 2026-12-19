@@ -40,6 +40,7 @@ async function analyzeAccount(account) {
     let budget = weeklyPageCap(account);
     const locked = await lockedPages(account);
     const shifts = [];
+    let failed = false;
     for (const site of getAccountSites(account)) {
         if (budget <= 0) break;
         const [pages, runs] = await Promise.all([
@@ -55,11 +56,12 @@ async function analyzeAccount(account) {
                 const shift = previous && latest.k > 0 && biggestShift(previous, latest, ALERT_SHIFT);
                 if (shift) shifts.push({ site: site.name, page: page.page, ...shift });
             } catch (err) {
+                failed = true;
                 if (err.code !== "BUSY") logger.error(`weekly analysis failed  key=${site.key}  page=${page.page}:`, err);
             }
         }
     }
-    return shifts;
+    return { shifts, failed };
 }
 
 async function runAutoAnalysis(now = Date.now()) {
@@ -67,8 +69,9 @@ async function runAutoAnalysis(now = Date.now()) {
     const accounts = await Account.find({ deletion_requested_at: null, auto_analysis_week: { $ne: thisMonday } }).lean();
     for (const account of accounts.filter(a => weeklyPageCap(a) > 0)) {
         try {
-            const shifts = await analyzeAccount(account);
-            await Account.updateOne({ _id: account._id }, { $set: { auto_analysis_week: thisMonday } });
+            const { shifts, failed } = await analyzeAccount(account);
+            // Left unmarked, the next hourly run tries the pages that failed again.
+            if (!failed) await Account.updateOne({ _id: account._id }, { $set: { auto_analysis_week: thisMonday } });
             if (shifts.length && wantsEmail(account, "shift_alerts") && await Account.exists({ _id: account._id, deletion_requested_at: null })) {
                 const unsubscribe = unsubscribeUrl(account._id, "shift_alerts");
                 if (unsubscribe) await sendEmail({ to: account.email, ...shiftAlert({ shifts, unsubscribe }), unsubscribe });

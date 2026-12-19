@@ -1,4 +1,10 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -179,6 +185,26 @@ class ClusteringTest(unittest.TestCase):
         drift = group_shifts.shifts(start, labels, values, ["dwell_before_click"], now)["groups"]["0"]["drift"]
         self.assertEqual(drift[0]["feature"], "dwell_before_click")
         self.assertLess(drift[0]["change"], -0.3)
+
+
+class GoalActionTest(unittest.TestCase):
+    def test_goal_clicks_count_when_groups_are_described_but_not_when_formed(self):
+        rng = np.random.default_rng(1)
+        rows = []
+        for i in range(120):
+            slow = i % 2
+            row = {"session_id": str(i), "duration_ms": 20000, "active_ms": 20000, "clicks": 0, "goal_actions": 1,
+                   "mouse_moves": int(rng.integers(30, 40)) * (1 + 5 * slow), "cursor_pauses": 2, "total_cursor_distance": 4000,
+                   "scroll_depth_reached": 0.3 + 0.6 * slow, "scroll_direction_changes": 1, "scroll_bursts": 1 + 4 * slow,
+                   "dwell_before_click": 0, "grid_0_0": 5, "grid_1_1": 5, "goal_hits": [], "click_targets": []}
+            rows.append(row)
+        with tempfile.TemporaryDirectory() as directory:
+            with open(os.path.join(directory, "dataset_t_desktop.json"), "w") as f:
+                json.dump(rows, f)
+            with mock.patch.object(analyze, "DATASET_DIR", directory), contextlib.redirect_stdout(io.StringIO()):
+                _, _, means, _, info = analyze.main("desktop", "t")
+        self.assertTrue((means["click_rate"] > 0.04).all())
+        self.assertNotIn("click_rate", info["features_used"])
 
 
 class FieldTest(unittest.TestCase):

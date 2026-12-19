@@ -501,6 +501,7 @@ function Emails() {
 }
 
 export default function Setup() {
+  const { siteKey } = useSite();
   return (
     <div className="content setup">
       <div className="section-head">
@@ -515,7 +516,7 @@ export default function Setup() {
       </nav>
       <Snippet />
       <IgnoreVisits />
-      <GoalsPanel />
+      <GoalsPanel key={siteKey} />
       <div id="page-groups"><PageGroupRules /></div>
       <div id="account" className="setup-stack">
         <Websites />

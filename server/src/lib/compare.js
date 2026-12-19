@@ -87,8 +87,12 @@ async function compareAroundChange(siteKey, page, changedOn, now = Date.now(), g
     if (!Number.isFinite(changedAt) || daysSince < 1) return { ready: false, days: 0, device, provisional: true };
     const days = Math.min(MAX_DAYS, daysSince);
     const provisional = days < MAX_DAYS;
+    // Days before the site's first visit aren't quiet days, so they don't count towards the daily average.
+    const first = await Session.findOne({ site_key: siteKey }, { start_time: 1 }).sort({ start_time: 1 }).lean();
+    const installed = Math.floor((Number(first?.start_time) || 0) / DAY_MS) * DAY_MS;
+    const beforeStart = Math.min(changedAt - DAY_MS, Math.max(changedAt - days * DAY_MS, installed));
     const [before, after, analysisBefore, analysisAfter] = await Promise.all([
-        windowMeasures(siteKey, page, changedAt - days * DAY_MS, changedAt, goal?.id, device),
+        windowMeasures(siteKey, page, beforeStart, changedAt, goal?.id, device),
         windowMeasures(siteKey, page, afterStart, afterStart + days * DAY_MS, goal?.id, device),
         device ? null : AnalysisResult.findOne({ site_key: siteKey, page, k: { $gt: 0 }, ran_at: { $lt: new Date(changedAt) } }).sort({ ran_at: -1 }).lean(),
         device ? null : AnalysisResult.findOne({ site_key: siteKey, page, k: { $gt: 0 }, ran_at: { $gte: new Date(afterStart) } }).sort({ ran_at: -1 }).lean()

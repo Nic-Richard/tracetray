@@ -31,6 +31,12 @@ function withoutGoal(session, goal) {
     return { ...session, events: (session.events || []).filter(e => !clickMatches(goal, e) && !formMatches(goal, e)) };
 }
 
+// How many clicks and taps were left out that way. They still count when the groups are described.
+function goalActions(session, goal) {
+    const actions = s => (s.events || []).filter(e => e.type === "click" || e.type === "tap").length;
+    return actions(session) - actions(withoutGoal(session, goal));
+}
+
 // The links and buttons a visit clicked or tapped, once each, so each group's most clicked targets can be named.
 function clickTargets(session) {
     const seen = new Map();
@@ -91,6 +97,7 @@ async function run() {
             goal_hits: session.goal_hits || [],
             source: sourceOf(session),
             click_targets: clickTargets(session),
+            goal_actions: goalActions(session, goal),
             ...desktopFeatures(withoutGoal(session, goal))
         }));
 
@@ -107,6 +114,7 @@ async function run() {
             goal_hits: session.goal_hits || [],
             source: sourceOf(session),
             click_targets: clickTargets(session),
+            goal_actions: goalActions(session, goal),
             ...mobileMeasures(withoutGoal(session, goal))
         }));
         const desktopDataset = desktop.rows, mobileDataset = mobile.rows;

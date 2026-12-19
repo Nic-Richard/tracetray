@@ -75,7 +75,7 @@ export default function Journeys() {
           <p><button type="button" className="ask-link" onClick={() => askAbout("Where do people leave the site, and what could keep them going?")}>Ask where people drop off</button></p>
         </>
       )}
-      <ExpectedPaths />
+      <ExpectedPaths key={siteKey} />
     </div>
   );
 }

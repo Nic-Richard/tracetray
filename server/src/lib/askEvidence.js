@@ -50,8 +50,9 @@ function chartFor(name, data) {
 function noteEvidence(list, name, input, data) {
     const page = typeof input.page === "string" && input.page.length <= 300 ? input.page : null;
     const days = Number.isInteger(input.days) && input.days >= 1 && input.days <= 90 ? input.days : null;
-    if (list.some(e => e.name === name && e.page === page && e.days === days)) return;
-    list.push({ name, page, days, chart: chartFor(name, data) });
+    const period = input.month || input.weeks ? String(input.month || input.weeks) : undefined;
+    if (list.some(e => e.name === name && e.page === page && e.days === days && e.period === period)) return;
+    list.push({ name, page, days, chart: chartFor(name, data), ...(period ? { period } : {}) });
 }
 
 module.exports = { noteEvidence, chartFor };
