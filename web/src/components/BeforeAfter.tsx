@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { percent, COMPARISON_ROWS as ROWS, COMPARISON_MIN_VISITS as MIN_VISITS, COMPARISON_WAITING, COMPARISON_TRAFFIC_NOTE, comparisonStatus, comparisonGoalSummary, comparisonGroupScope, comparisonPeriods, comparisonRate as rate, comparisonChange, type FindingReference, type PageChange } from "@tracetray/shared";
+import { percent, COMPARISON_ROWS as ROWS, COMPARISON_MIN_VISITS as MIN_VISITS, COMPARISON_WAITING, COMPARISON_TRAFFIC_NOTE, comparisonStatus, comparisonGoalSummary, comparisonGroupScope, comparisonPeriods, comparisonRate as rate, comparisonChange, type FindingReference, type PageChange, type ChangeComparison } from "@tracetray/shared";
 import { useApi } from "../api";
 import { useSite } from "../state/site";
 import { useLoad } from "../lib/useLoad";
@@ -27,6 +27,35 @@ function ChangeRange({ difference, range }: { difference: number; range: [number
   );
 }
 
+type Daily = NonNullable<NonNullable<ChangeComparison["before"]>["daily"]>;
+
+// Each day of one window over the same day of the other. A day with no visits leaves a gap.
+function DailyPair({ before, after, days, goal }: { before: Daily; after: Daily; days: number; goal?: string }) {
+  const value = (d: Daily[number]) => goal ? d.reached / d.visits : d.visits;
+  const top = Math.max(goal ? 0.05 : 1, ...[...before, ...after].map(value));
+  const W = 520, H = 120, L = 40, x = (day: number) => L + (days > 1 ? day / (days - 1) : 0.5) * (W - L - 8), y = (v: number) => 8 + (1 - v / top) * (H - 8);
+  const format = (v: number) => goal ? percent(v) : Math.round(v).toLocaleString();
+  const what = goal ? `Reached ${goal}, day by day` : "Visits, day by day";
+  const series = (rows: Daily, side: string) => (
+    <g className={side}>
+      <path d={rows.map((d, i) => `${i && rows[i - 1].day === d.day - 1 ? "L" : "M"}${x(d.day)},${y(value(d))}`).join("")} />
+      {rows.map(d => <circle key={d.day} cx={x(d.day)} cy={y(value(d))} r={3}><title>{`${side === "was" ? "Before" : "After"}, day ${d.day + 1}: ${format(value(d))}${goal ? `, ${d.reached} of ${d.visits}` : ""}`}</title></circle>)}
+    </g>
+  );
+  return (
+    <figure className="daily-pair">
+      <figcaption><b>{what}</b><span className="was">Before</span><span className="now">After</span></figcaption>
+      <svg viewBox={`0 0 ${W} ${H + 20}`} role="img" aria-label={`${what}, before and after the change`}>
+        {[0, top].map(v => <g key={v}><line className="grid" x1={L} x2={W - 8} y1={y(v)} y2={y(v)} /><text x={L - 6} y={y(v) + 4} textAnchor="end">{format(v)}</text></g>)}
+        {series(before, "was")}
+        {series(after, "now")}
+        <text x={x(0)} y={H + 16}>Day 1</text>
+        <text x={x(days - 1)} y={H + 16} textAnchor="end">Day {days}</text>
+      </svg>
+    </figure>
+  );
+}
+
 function Comparison({ page, change }: { page: string; change: PageChange }) {
   const api = useApi();
   const { siteKey } = useSite();
@@ -49,6 +78,7 @@ function Comparison({ page, change }: { page: string; change: PageChange }) {
       {comparisonStatus(data) && <p className="muted">{comparisonStatus(data)}</p>}
       {data.goal && <p>{comparisonGoalSummary(data.goal)}</p>}
       {data.goal?.difference_ci && data.goal.before !== null && data.goal.after !== null && <ChangeRange difference={data.goal.after - data.goal.before} range={data.goal.difference_ci} />}
+      {data.days > 1 && before.daily && after.daily && <DailyPair before={before.daily} after={after.daily} days={data.days} goal={data.goal?.name} />}
       <table>
         <thead><tr><th>Measure</th><th className="right">Before</th><th className="right">After</th><th className="right">Change</th></tr></thead>
         <tbody>

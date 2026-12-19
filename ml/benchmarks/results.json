@@ -27,7 +27,7 @@
       },
       "ari_when_forced_to_three": {
         "min": 0.4453,
-        "mean": 0.5293,
+        "mean": 0.5295,
         "max": 0.594
       }
     },
@@ -89,19 +89,19 @@
       "datasets": 10,
       "fill_seeds_per_dataset": 5,
       "ari": {
-        "min": 0.9167,
-        "mean": 0.9501,
+        "min": 0.9263,
+        "mean": 0.9502,
         "max": 0.9701
       },
       "switched_share": {
         "min": 0.0075,
         "mean": 0.0126,
-        "max": 0.0213
+        "max": 0.0187
       },
       "switched_share_among_missing": {
         "min": 0.0233,
-        "mean": 0.0549,
-        "max": 0.0936
+        "mean": 0.0548,
+        "max": 0.0877
       }
     },
     "name_stability_three_planted_groups": {

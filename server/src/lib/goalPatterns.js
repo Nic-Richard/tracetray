@@ -7,7 +7,7 @@ const { sectionTimes } = require("./sectionAttention");
 const { sourceName } = require("./sources");
 const { twoSided } = require("./pvalue");
 const { storedTarget } = require("./privacy");
-const { withNumericEnd } = require("./visitTimes");
+const { withNumericEnd, screenClock } = require("./visitTimes");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_DAYS = 90;
@@ -35,8 +35,26 @@ function sourceOf(referrer, origin) {
     return name === "no referrer" ? "Came straight to the page, with no referrer" : `Came from ${name}`;
 }
 
+// The first moment an attention goal's time on screen and depth or action were both met, in ms from the start.
+function attentionTime(session, goal) {
+    const { kind, seconds, depth, depths } = goal.match;
+    const need = kind === "end" ? depth : kind === "section" ? depths?.[session.device_type === "mobile" ? "mobile" : "desktop"] ?? depths?.desktop ?? depths?.mobile : 0;
+    const met = need ? session.events.find(e => e.scroll_depth >= need)
+        : kind === "engaged" ? session.events.find(e => e.type === "scroll" || e.type === "click" || e.type === "tap") : null;
+    if (!met && (need || kind === "engaged")) return session.end_time - session.start_time;
+    const clock = screenClock(session);
+    let low = session.start_time, high = session.end_time;
+    while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2);
+        if (clock(middle) < (seconds || 0) * 1000) low = middle;
+        else high = middle;
+    }
+    return Math.max(high, met?.timestamp ?? session.start_time) - session.start_time;
+}
+
 // When the visit reached the goal, in ms from its start. A page goal is reached by leaving for that page, so the visit's end.
 function goalTime(session, goal) {
+    if (goal.type === "attention") return attentionTime(session, goal);
     if (goal.type === "click" || goal.type === "form") {
         const at = session.events.find(e => clickMatches(goal, e) || formMatches(goal, e));
         if (at) return at.timestamp - session.start_time;
@@ -242,4 +260,4 @@ async function goalPatterns(siteKey, page, goal, origin, groups = {}, windowDays
     return out;
 }
 
-module.exports = { goalPatterns, patternsFor, leversFor, sourceOf, twoSided, benjaminiHochberg };
+module.exports = { goalPatterns, goalTime, patternsFor, leversFor, sourceOf, twoSided, benjaminiHochberg };

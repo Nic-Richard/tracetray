@@ -143,6 +143,16 @@ async function getTimeseries(siteKey, { days = 14, page = null, from = null, to 
     };
 }
 
+// Half-widths of the 95% range chance alone could move each week's figure.
+function chanceMargins(m) {
+    if (m.visits < 2) return null;
+    const margin = sd => typeof sd === "number" ? 1.96 * sd / Math.sqrt(m.visits) : null;
+    return {
+        engaged: 1.96 * Math.sqrt(m.engaged * (1 - m.engaged) / m.visits),
+        ...Object.fromEntries(Object.entries(m.deviation).map(([key, sd]) => [key, margin(sd)]))
+    };
+}
+
 // Calendar weeks from Monday (UTC), like the goal chart, so two refreshes on the same day can't fake a trend.
 // The last week is the current one, still in progress.
 async function getUxTrends(siteKey, { page = "all", weeks = 8, since = null, now = Date.now() } = {}) {
@@ -166,7 +176,8 @@ async function getUxTrends(siteKey, { page = "all", weeks = 8, since = null, now
             time_on_page_ms:   m.visits ? m.timeOnPage : null,
             actions_per_visit: m.visits ? m.actionsPerVisit : null,
             scroll_depth:      m.scrollDepth,
-            phone_share:       m.visits ? m.phoneShare : null
+            phone_share:       m.visits ? m.phoneShare : null,
+            margin:            chanceMargins(m)
         };
     });
     return { page, points };
@@ -300,6 +311,11 @@ async function getJourney(siteKey, { days = 30, now = Date.now(), from = null, t
     const top = (list, limit, key) => tallies[list].slice(0, limit).map(([value, count]) => ({ [key]: value, count }));
     const all = Object.fromEntries(tallies.all);
     const total = all.journeys || 0, multiPage = all.multi_page || 0;
+    const views = new Map(tallies.entry);
+    for (const [move, n] of tallies.move) {
+        const page = move.slice(move.indexOf(" -> ") + 4);
+        views.set(page, (views.get(page) || 0) + n);
+    }
 
     return {
         days,
@@ -307,7 +323,7 @@ async function getJourney(siteKey, { days = 30, now = Date.now(), from = null, t
         multi_page_visitors:  multiPage,
         single_page_visitors: total - multiPage,
         top_entries:          top("entry", 10, "page"),
-        top_exits:            top("exit", 10, "page"),
+        top_exits:            top("exit", 10, "page").map(row => ({ ...row, views: Math.max(row.count, views.get(row.page) || 0) })),
         top_transitions:      top("move", 15, "path"),
         top_paths:            top("path", 10, "path")
     };

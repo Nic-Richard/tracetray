@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type React from "react";
 import { journeyLabel, pageNamer, percent } from "@tracetray/shared";
 import { useApi } from "../api";
@@ -10,7 +11,12 @@ import DeviceSwitch from "../components/DeviceSwitch";
 import SiteFlow from "../components/SiteFlow";
 import ExpectedPaths from "../components/ExpectedPaths";
 
-function Ranked({ title, note, rows, color }: { title: string; note: string; rows: { label: string; count: number }[]; color: string }) {
+type Row = { label: string; count: number; pages: string[]; detail?: string };
+
+// Rows about the same pages light up together across the four lists.
+const related = (row: Row, lit: string[]) => lit.every(page => row.pages.includes(page)) || row.pages.length === 1 && lit.includes(row.pages[0]);
+
+function Ranked({ title, note, rows, color, lit, onLight }: { title: string; note: string; rows: Row[]; color: string; lit: string[] | null; onLight: (pages: string[] | null) => void }) {
   const max = Math.max(1, ...rows.map(r => r.count));
   return (
     <section className="panel">
@@ -18,10 +24,11 @@ function Ranked({ title, note, rows, color }: { title: string; note: string; row
       {rows.length === 0 ? <p className="empty">Nothing yet.</p> : (
         <ol className="click-list" style={{ "--fill": color } as React.CSSProperties}>
           {rows.map(row => (
-            <li key={row.label}>
+            <li key={row.label} tabIndex={0} className={lit ? related(row, lit) ? "lit" : "dim" : undefined}
+              onPointerEnter={() => onLight(row.pages)} onPointerLeave={() => onLight(null)} onFocus={() => onLight(row.pages)} onBlur={() => onLight(null)}>
               <span className="click-text"><b title={row.label}>{row.label}</b></span>
               <span className="meter"><i style={{ width: `${(row.count / max) * 100}%` }} /></span>
-              <b className="num">{row.count.toLocaleString()}</b>
+              <b className="num">{row.count.toLocaleString()}{row.detail && <small>{row.detail}</small>}</b>
             </li>
           ))}
         </ol>
@@ -30,11 +37,14 @@ function Ranked({ title, note, rows, color }: { title: string; note: string; row
   );
 }
 
+const stepsOf = (path: string) => path.split(/ -> | → /);
+
 export default function Journeys() {
   const api = useApi();
   const { siteKey, site } = useSite();
   const askAbout = useAskAbout();
   const { range, device, label } = useSelection();
+  const [lit, setLit] = useState<string[] | null>(null);
   const period = { from: range.from, to: range.to, device: device === "all" ? null : device } as const;
   const journey = useLoad(() => api.journey(siteKey, period), [api, siteKey, range.from, range.to, device]);
   const flow = useLoad(() => api.flow(siteKey, range.from, range.to, period.device), [api, siteKey, range.from, range.to, device]);
@@ -45,7 +55,8 @@ export default function Journeys() {
   const data = journey.data;
   const journeys = data.total_visitors || 0;
   const name = pageNamer([...data.top_entries, ...data.top_exits].map(r => r.page)
-    .concat([...data.top_transitions, ...data.top_paths].flatMap(r => r.path.split(/ -> | → /))));
+    .concat([...data.top_transitions, ...data.top_paths].flatMap(r => stepsOf(r.path))));
+  const lists = { lit, onLight: setLit };
 
   return (
     <div className="content">
@@ -69,11 +80,11 @@ export default function Journeys() {
             <div style={{ "--accent": "var(--d4)" } as React.CSSProperties}><b className="num">{percent(data.single_page_visitors / journeys)}</b><span>ended after one page</span></div>
           </div>
           <div className="split even">
-            <Ranked color="var(--d2)" title="Where journeys start" note="first page" rows={data.top_entries.map(r => ({ label: name(r.page), count: r.count }))} />
-            <Ranked color="var(--d4)" title="Where journeys end" note="last page" rows={data.top_exits.map(r => ({ label: name(r.page), count: r.count }))} />
+            <Ranked color="var(--d2)" title="Where journeys start" note="first page" rows={data.top_entries.map(r => ({ label: name(r.page), count: r.count, pages: [r.page] }))} {...lists} />
+            <Ranked color="var(--d4)" title="Where journeys end" note="last page, and the share of views that ended there" rows={data.top_exits.map(r => ({ label: name(r.page), count: r.count, pages: [r.page], detail: r.views ? percent(r.count / r.views) : undefined }))} {...lists} />
           </div>
-          <Ranked color="var(--d1)" title="Most common moves" note="from one page to the next" rows={data.top_transitions.map(r => ({ label: journeyLabel(r.path, name), count: r.count }))} />
-          <Ranked color="var(--d5)" title="Most common paths" note="first three pages" rows={data.top_paths.map(r => ({ label: journeyLabel(r.path, name), count: r.count }))} />
+          <Ranked color="var(--d1)" title="Most common moves" note="from one page to the next" rows={data.top_transitions.map(r => ({ label: journeyLabel(r.path, name), count: r.count, pages: stepsOf(r.path) }))} {...lists} />
+          <Ranked color="var(--d5)" title="Most common paths" note="first three pages" rows={data.top_paths.map(r => ({ label: journeyLabel(r.path, name), count: r.count, pages: stepsOf(r.path) }))} {...lists} />
           <p><button type="button" className="ask-link" onClick={() => askAbout("Where do people leave the site, and what could keep them going?")}>Ask where people drop off</button></p>
         </>
       )}

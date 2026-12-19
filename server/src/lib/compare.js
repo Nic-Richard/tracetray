@@ -32,6 +32,9 @@ async function windowMeasures(siteKey, page, from, to, goalId = null, device = n
             duration: { $avg: "$duration" },
             actions: { $avg: "$actions" },
             depth: { $avg: "$depth" },
+            duration_sd: { $stdDevPop: "$duration" },
+            actions_sd: { $stdDevPop: "$actions" },
+            depth_sd: { $stdDevPop: "$depth" },
             reached: { $sum: "$reached" }
         } }], daily: [{ $group: { _id: "$day", visits: { $sum: 1 }, reached: { $sum: "$reached" } } }] } }
     ]);
@@ -46,7 +49,8 @@ async function windowMeasures(siteKey, page, from, to, goalId = null, device = n
         scrollDepth: typeof row.depth === "number" ? row.depth : null,
         phoneShare: row.mobile / row.visits,
         goalReached: row.reached,
-        daily: daily.map(d => ({ visits: d.visits, reached: d.reached }))
+        daily: daily.map(d => ({ day: d._id, visits: d.visits, reached: d.reached })).sort((a, b) => a.day - b.day),
+        deviation: { time_on_page_ms: row.duration_sd, actions_per_visit: row.actions_sd, scroll_depth: row.depth_sd }
     };
 }
 
@@ -80,6 +84,8 @@ function goalVerdict(before, after) {
     return "same";
 }
 
+const publicMeasures = ({ deviation, ...measures }) => measures;
+
 async function compareAroundChange(siteKey, page, changedOn, now = Date.now(), goal = null, device = null) {
     const changedAt = Date.parse(`${changedOn}T00:00:00Z`);
     const afterStart = changedAt + DAY_MS;
@@ -104,8 +110,8 @@ async function compareAroundChange(siteKey, page, changedOn, now = Date.now(), g
         days,
         device,
         provisional,
-        before,
-        after,
+        before: publicMeasures(before),
+        after: publicMeasures(after),
         groups: { before: groupShares(analysisBefore), after: groupShares(analysisAfter),
             before_scope: scopeOf(analysisBefore), after_scope: scopeOf(analysisAfter) },
         goal: goal ? {

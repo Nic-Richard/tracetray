@@ -29,7 +29,8 @@ page-group members, visits/goal/behaviour trends, Attention pictures/overlays, j
 and recent visits. Ask supports native questions/follow-ups and page context, with shared
 answer formatting. Account includes usage, legal links and sign-out; problem reports
 can attach the selected website and a cleaned page URL. Websites can be added, renamed
-or removed, with installation code available to select/copy or share. Removing the last
+or removed, with installation code available to select/copy or share. It also has before and after
+comparisons, funnels and account deletion. Removing the last
 website creates an empty replacement with a new key, matching the web dashboard.
 Goals support click text, tracked destination pages and recently sent forms when the
 plan allows them. Names/targets can be edited; removal confirms before deleting matches.
@@ -39,7 +40,7 @@ The switches follow plan availability and display confirmed saves or retryable e
 
 ## Development
 
-Use Node 22.13+ (22 LTS recommended), JDK 21 and the Android SDK. Install dependencies
+Use Node 22.13 or newer 22 LTS (24 and 26 also work), JDK 21 and the Android SDK. Install dependencies
 from the repository root with `npm ci`. Start the existing Docker stack first.
 
 ```powershell
@@ -108,6 +109,9 @@ Email preferences start off in the fixture API and never read or change real acc
 subscriptions. `FIXTURE_EMAIL_MODE=retry` fails the first save, `limited` disables shift
 alerts, and `read-error` fails the first read. Successful saves take 800 ms; `/__fixtures`
 exposes `emailPrefs`, `emailChanges` and `emailReads` for checking retries and duplicate taps.
+
+Goals, before and after, funnels, email settings and account deletion are mocked in memory too, and there are mode
+settings for deletion, comparisons, funnels, pickers and group members at the bottom of `scripts/fixture-api.mjs`.
 
 Starter questions and page-context links prefill text and wait for an explicit submission. Conversation
 history stays in memory, resets for a different website, and sends at most the last three

@@ -23,10 +23,10 @@ function snippetFor(siteKey: string): string {
 }
 
 const BUILDERS: { name: string; steps: string }[] = [
-  { name: "Squarespace", steps: "Settings, Developer Tools, Code Injection. Paste into the Footer box and save. Needs a plan above the cheapest one." },
-  { name: "Wix", steps: "Settings, Custom Code, Add Custom Code. Paste it, then place it in Body - end. The site must be published with a connected domain." },
+  { name: "Squarespace", steps: "Open the Code Injection panel, paste into the Footer box and save. Needs a Core plan or higher." },
+  { name: "Wix", steps: "Settings, Custom Code under Development & integrations, Add Custom Code. Paste it, choose All pages and Body - end. The site must be published with a connected domain." },
   { name: "Webflow", steps: "Site settings, Custom code, Footer code. Paste it and save, then publish. Needs a paid site plan." },
-  { name: "Shopify", steps: "Online Store, Themes, Edit code, then open theme.liquid. Paste it just above the closing body tag and save." },
+  { name: "Shopify", steps: "Online Store, Themes, the ... menu, Edit code, then open theme.liquid. Paste it just above the closing body tag and save." },
   { name: "Ghost", steps: "Settings, Advanced, Code injection. Paste it into Site footer and save." },
 ];
 

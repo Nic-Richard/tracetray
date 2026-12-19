@@ -8,7 +8,7 @@ python -m benchmarks --output benchmarks/results.json
 ```
 
 The fast run is in CI: 400 visits per dataset and three seeds. The full run uses
-800 visits and ten seeds. `--seeds` overrides those counts. The suite exits nonzero
+800 visits and ten seeds. `--seeds` changes the number of seeds. The suite exits nonzero
 if a required case fails, while still reporting all results.
 
 For comparable local runs, set `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and
@@ -53,7 +53,7 @@ forcing three gave 0.5228. That fixture remains in the report as
 three-group recovery test uses distinct patterns that can be separated in the
 recorded measures. Neither test establishes that visitor intentions are known.
 
-Group names are measured too. Each dataset is clustered again from five random 80% samples, the groups are named
+Group names are measured too. Each dataset is clustered again from five random 80% samples (three in a fast run), the groups are named
 with the server's naming code, and a resampled group is matched to the full fit's group by the planted group it
 mostly holds. Among separated planted groups a group kept its name 74% of the time (150 comparisons); the misses
 are the two similar groups swapping between neighbouring names such as "Click-happy scrollers" and "Fast clickers",
@@ -68,7 +68,7 @@ rates, tracking errors and membership changes across seeds. Zero observed
 failures isn't a guarantee of zero failures on other distributions or real sites.
 The overlapping-persona result stays visible even when all required cases pass.
 
-Full run on Dec 17, 2026:
+Full run on Dec 19, 2026:
 
 | Check | Observed result |
 | --- | --- |
@@ -76,5 +76,5 @@ Full run on Dec 17, 2026:
 | No-group and gradual data | No reliable groups in 10/10 datasets each |
 | Independent and overlapping tracking | 0 false new groups and 0 wrong matches out of 30 groups each |
 | Same name after resampling | 74% of planted groups, 100% of overlapping-persona groups (diagnostic) |
-| Changing the fill seed | Mean ARI 0.9501; mean switched share 1.26%, at most 2.13%; mean 5.49% among visits with missing measures |
-| Overlapping personas | Mean ARI 0.6296 with the chosen count, 0.5293 when forced to three |
+| Changing the fill seed | Mean ARI 0.9502; mean switched share 1.26%, at most 1.87%; mean 5.48% among visits with missing measures |
+| Overlapping personas | Mean ARI 0.6296 with the chosen count, 0.5295 when forced to three |

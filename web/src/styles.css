@@ -358,6 +358,9 @@ p.tab-intro { max-width: 80ch; }
 .click-list { list-style: none; margin: 0; padding: 4px 22px 18px; display: grid; gap: 12px; }
 .click-list li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 64px; gap: 14px; align-items: center; }
 .click-list li > b { text-align: right; font-size: 15.5px; }
+.click-list li > b small { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.click-list li { transition: opacity 0.16s; }
+.click-list li.dim { opacity: 0.35; }
 .click-list.with-goal li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 64px 116px; }
 .click-list.with-goal li > .link-button, .click-list .goal-tag { justify-self: end; }
 .goal-tag { font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 2px 10px; color: var(--good); background: color-mix(in srgb, var(--good) 13%, var(--panel)); }
@@ -426,6 +429,19 @@ p.tab-intro { max-width: 80ch; }
 .change-list { flex-wrap: wrap; width: max-content; max-width: 100%; }
 .compare { display: grid; gap: 12px; }
 .compare table td, .compare table th { padding-left: 14px; padding-right: 14px; }
+.daily-pair { margin: 0; display: grid; gap: 6px; max-width: 560px; }
+.daily-pair figcaption { display: flex; gap: 14px; align-items: baseline; font-size: 14px; }
+.daily-pair figcaption span { color: var(--muted); }
+.daily-pair figcaption span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: currentColor; }
+.daily-pair figcaption .now { color: var(--d1); }
+.daily-pair svg { width: 100%; height: auto; }
+.daily-pair text { font-size: 11.5px; fill: var(--muted); }
+.daily-pair .grid { stroke: var(--line); }
+.daily-pair path { fill: none; stroke-width: 2; }
+.daily-pair .was path { stroke: var(--muted); }
+.daily-pair .was circle { fill: var(--muted); }
+.daily-pair .now path { stroke: var(--d1); }
+.daily-pair .now circle { fill: var(--d1); }
 .compare-groups { display: grid; gap: 6px; font-size: 14.5px; }
 .compare-groups ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--ink-2); }
 .emails { display: grid; gap: 14px; }

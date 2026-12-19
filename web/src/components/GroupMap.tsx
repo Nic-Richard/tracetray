@@ -141,7 +141,7 @@ export default function GroupMap({ shifts, map, hues, device, arrows = false, ch
   return (
     <div className="group-map" ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img"
-        aria-label={`${bin.from ? `${day(bin.from)} to ${day(bin.to)}` : ""}: ${bubbles.filter(b => b.r > 0).map(b => `${b.g.headline} ${percent(b.share)}`).join(", ")} of ${device} visits.`}>
+        aria-label={`${bin.from ? `${day(bin.from)} to ${day(bin.to)}` : ""}: ${bubbles.filter(b => b.r > 0).map(b => `${b.g.headline} ${percent(b.share)}`).join(", ")} of grouped ${device} visits.`}>
         {dots(i, 1 - f, "a")}
         {next !== i && dots(next, f, "b")}
         {bubbles.map(b => b.r > 0 && (

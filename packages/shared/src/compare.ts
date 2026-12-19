@@ -39,7 +39,7 @@ export const COMPARISON_TRAFFIC_NOTE = "Follow-up rates include quick conversion
 export const COMPARISON_MIN_VISITS = 30;
 export const comparisonRate = (value: number | null) => value === null || !Number.isFinite(value) ? "–" : `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`;
 export interface ComparisonRow {
-  key: keyof ChangeMeasures;
+  key: Exclude<keyof ChangeMeasures, "daily">;
   label: string;
   format: (value: number) => string;
   share?: boolean;

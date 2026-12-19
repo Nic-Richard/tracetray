@@ -138,7 +138,7 @@ function mainMover(impact: GoalImpact, groups: GroupShift[]) {
 // noteAt is called only when the line will mention a recorded change, so an inconclusive line leaves it to a group's.
 function impactSentences(impact: GoalImpact, goal: string, device: Device, groups: GroupShift[], noteAt: (at: number) => string): string[] {
   const { total, mix, behaviour } = impact;
-  const change = `${goal}: ${pct(impact.rate_before)} → ${pct(impact.rate_after)} of ${device} visits since ${day(impact.since)}`;
+  const change = `${goal}: ${pct(impact.rate_before)} → ${pct(impact.rate_after)} of grouped ${device} visits since ${day(impact.since)}`;
   const mover = mainMover(impact, groups);
   const who = mover ? `${mover.more ? "more" : "fewer"} ${mover.name}, who reach it ${mover.better ? "more" : "less"} often` : "a change in who's visiting";
   const push = (v: number) => (v > 0 ? "up" : "down");
@@ -188,14 +188,14 @@ export function shiftSentences(shifts: DeviceShifts | null, device: Device, cont
     ? shifts.groups.filter(g => g.event === "grew") : shifts.groups;
   for (const g of groups) {
     const near = g.since ? note(g.since) : "";
-    if (g.event === "appeared") out.push(`New: ${g.headline}, ${pct(g.to)} of ${device} visits since ${day(g.since!)}${near}${cause(g)}.`);
-    if (g.event === "faded") out.push(`${g.headline} faded out after ${day(g.since!)}${near}: ${pct(g.from)} → ${pct(g.to)} of ${device} visits.`);
+    if (g.event === "appeared") out.push(`New: ${g.headline}, ${pct(g.to)} of grouped ${device} visits since ${day(g.since!)}${near}${cause(g)}.`);
+    if (g.event === "faded") out.push(`${g.headline} faded out after ${day(g.since!)}${near}: ${pct(g.from)} → ${pct(g.to)} of grouped ${device} visits.`);
     if (g.steps && g.steps.length > 2) {
       const [first, ...rest] = g.steps;
       const [next, ...later] = rest;
       const after = later.map(s => `, then ${Math.abs(s.share - first.share) < 0.03 ? "back " : ""}to ${pct(s.share)} around ${day(s.since)}`).join("");
-      out.push(`${g.headline}: ${pct(first.share)} → ${pct(next.share)} of ${device} visits around ${day(next.since)}${near}${after}${cause(g)}.`);
-    } else if (g.event === "grew" || g.event === "shrank") out.push(`${g.headline}: ${pct(g.from)} → ${pct(g.to)} of ${device} visits since ${day(g.since!)}${near}${cause(g)}.`);
+      out.push(`${g.headline}: ${pct(first.share)} → ${pct(next.share)} of grouped ${device} visits around ${day(next.since)}${near}${after}${cause(g)}.`);
+    } else if (g.event === "grew" || g.event === "shrank") out.push(`${g.headline}: ${pct(g.from)} → ${pct(g.to)} of grouped ${device} visits since ${day(g.since!)}${near}${cause(g)}.`);
   }
   for (const g of shifts.groups) for (const d of g.drift) {
     const what = MEASURES[d.feature];
@@ -207,7 +207,7 @@ export function shiftSentences(shifts: DeviceShifts | null, device: Device, cont
 /** One line per early sign: a lead to watch, never a finding. */
 export function earlyShiftSentences(shifts: DeviceShifts | null, device: Device): string[] {
   if (!shifts) return [];
-  return shifts.groups.filter(g => g.early && !g.event).map(g => `${g.headline}: ${pct(g.early!.from)} → ${pct(g.early!.to)} of ${device} visits since ${day(g.early!.since)}.`);
+  return shifts.groups.filter(g => g.early && !g.event).map(g => `${g.headline}: ${pct(g.early!.from)} → ${pct(g.early!.to)} of grouped ${device} visits since ${day(g.early!.since)}.`);
 }
 
 const NOUNS: Record<string, string> = {

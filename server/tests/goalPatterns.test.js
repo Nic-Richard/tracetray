@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { patternsFor } = require("../src/lib/goalPatterns");
+const { patternsFor, goalTime } = require("../src/lib/goalPatterns");
 
 const goal = { id: "cart", name: "Added to cart", type: "click", match: { text: "Add to cart" } };
 const sections = [{ name: "Top", top: 0, bottom: 800 }, { name: "Reviews", top: 800, bottom: 1600 }, { name: "More", top: 1600, bottom: 2400 }];
@@ -80,4 +80,16 @@ test("early signs catch a real cause on pages too small to confirm it", () => {
 
 test("a page with too few visits to compare has no early signs", () => {
     assert.deepEqual(patternsFor(sessions(5, 15), goal, layout, "https://shop.example").early, []);
+});
+
+test("an attention goal is reached when its time and depth are first both met, not when the visit ends", () => {
+    const visit = { start_time: 1000, end_time: 91000, device_type: "desktop", events: [
+        { type: "scroll", timestamp: 9000, scroll_depth: 0.9 },
+        { type: "hidden", timestamp: 11000 }, { type: "shown", timestamp: 31000 }
+    ] };
+    const at = match => goalTime(visit, { type: "attention", match });
+    assert.equal(at({ kind: "end", seconds: 5, depth: 0.8 }), 8000);
+    assert.equal(at({ kind: "end", seconds: 15, depth: 0.8 }), 35000);
+    assert.equal(at({ kind: "engaged", seconds: 20 }), 40000);
+    assert.equal(at({ kind: "section", seconds: 0, depths: { desktop: 0.95 } }), 90000);
 });

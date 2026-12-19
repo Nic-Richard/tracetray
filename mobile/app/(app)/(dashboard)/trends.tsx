@@ -19,10 +19,10 @@ export default function TrendsScreen() {
   const owned = account.sites.some(value => value.key === site);
   const result = useLoad(async () => {
     if (!owned || !page) throw new Error("Choose a page from one of your websites.");
-    // Group shifts are extra, so the rest of the trends still show if they can't load.
-    const [trends, goal, visits, shifts] = await Promise.all([api.uxTrends(site, page, 8), api.goalTrend(site, page), api.timeseries(site, page, 30),
-      api.groupShifts(site, page).catch(() => ({ ran_at: null, desktop: null, mobile: null }))]);
-    return { trends, goal, visits, shifts };
+    // Group shifts and change markers are extra, so the rest of the trends still show if they can't load.
+    const [trends, goal, visits, shifts, changes] = await Promise.all([api.uxTrends(site, page, 8), api.goalTrend(site, page), api.timeseries(site, page, 30),
+      api.groupShifts(site, page).catch(() => ({ ran_at: null, desktop: null, mobile: null })), api.pageChanges(site, page).catch(() => [])]);
+    return { trends, goal, visits, shifts, changes };
   }, [api, owned, site, page]);
   if (result.error) return <Failure message={result.error} retry={result.reload} />;
   if (!result.data) return <Loading />;

@@ -156,6 +156,8 @@ export interface ChangeMeasures {
   actionsPerVisit: number | null;
   scrollDepth: number | null;
   phoneShare: number | null;
+  /** `day` counts from the start of its window. */
+  daily?: { day: number; visits: number; reached: number }[];
 }
 
 export interface ComparisonGroupScope {
@@ -427,6 +429,8 @@ export interface UxTrendPoint {
   actions_per_visit: number | null;
   scroll_depth: number | null;
   phone_share: number | null;
+  /** Half-width of the range chance alone could move each figure. */
+  margin?: { engaged: number | null; time_on_page_ms: number | null; actions_per_visit: number | null; scroll_depth: number | null } | null;
 }
 
 export interface UxTrends {
@@ -439,7 +443,8 @@ export interface Journey {
   multi_page_visitors: number;
   single_page_visitors: number;
   top_entries: { page: string; count: number }[];
-  top_exits: { page: string; count: number }[];
+  /** `views` counts every time a journey was on the page, so count / views is its exit rate. */
+  top_exits: { page: string; count: number; views?: number }[];
   top_transitions: { path: string; count: number }[];
   top_paths: { path: string; count: number }[];
 }

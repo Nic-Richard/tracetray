@@ -10,7 +10,7 @@ A small tracker records how visitors move, scroll, pause and click. The server g
 
 - cursor movement, clicks, taps, pauses, scrolling, page depth, and page tracking
 - no cookies and nothing stored on visitors' devices: the server groups a visit's pages with an ID
-  hashed from a daily random salt, the site key, IP and browser; the IP isn't stored and old salts are deleted
+  hashed from a daily random salt, the site key, IP, browser and preferred languages; the IP isn't stored and old salts are deleted
 - separate desktop and mobile session analysis
 - page groups: addresses that share a pattern (`/products/:product`) count as one page, IDs are grouped
   automatically, patterns with many pages are suggested, and each group lists its individual pages with
@@ -24,6 +24,8 @@ A small tracker records how visitors move, scroll, pause and click. The server g
 - cursor attention, mobile reading attention, and interaction summaries
 - a chart of how visitors move down each page over time, with the goal and before and after comparisons
 - one choice of dates and device that follows you around the page views and is kept in the address
+- goals, before and after comparisons, and funnels on Ultra
+- weekly emails and alerts when visitor groups shift, CSV export on Pro and up, and an Android app in `mobile/`
 - multiple website keys per account
 - website rename and removal
 - tracker keys that only work on their own website
@@ -53,9 +55,9 @@ A different root domain needs another key.
 
 Do not reuse one key across unrelated websites.
 
-In production, Starter supports one website, Pro up to five and Ultra up to ten; Enterprise is set per account.
+In production, Free and Starter support one website, Pro up to five and Ultra up to ten; Enterprise is set per account.
 
-Removing a website deletes its sessions, analyses, reports, generated feature data, and site key. Removing the last website resets it to `My website` and generates a new key.
+Removing a website deletes its visits, analyses, reports, daily counts, page pictures and site key. Removing the last website resets it to `My website` and generates a new key.
 
 ## Tracker setup
 
@@ -127,8 +129,8 @@ npm run smoke --prefix server
 npm test --prefix server
 ```
 
-GitHub Actions also checks JavaScript and Python syntax on pushes to main and pull requests.
-The regression tests use local fixtures and child processes and don't call paid APIs. Each extraction or clustering process has a five-minute timeout, and
+GitHub Actions runs the tests, builds the web and Android bundles and runs the ML checks on pushes to main and
+pull requests. The regression tests use local fixtures and child processes and don't call paid APIs. Each extraction or clustering process has a five-minute timeout, and
 failed extraction stops the analysis before any old dataset can be reused.
 
 Tests that need a database (`server/tests/*.db.test.js`) are skipped unless `TEST_MONGODB_URI` points at a throwaway
@@ -172,8 +174,8 @@ docker compose -f dev/scale/compose.yml exec server node ../dev/scale/measure.cj
 ```
 
 The build takes a while and needs a few tens of gigabytes of Docker disk. Set `SCALE=0.01` before it for a quick
-small one. The dashboard is at `http://localhost:5174/app/`, and the measure script times page loads, analyses,
-background queries and the collector. `npm run scale:stop` keeps the data; `npm run scale:remove` deletes it.
+small one. The dashboard is at `http://localhost:5174/app/`, and the measure script times dashboard requests,
+analyses, background queries and the collector. `npm run scale:stop` keeps the data; `npm run scale:remove` deletes it.
 
 ## Local setup with Docker
 
@@ -188,9 +190,10 @@ Docker runs MongoDB, the server with the Python analysis, and the React dashboar
    ```
 
 3. Open `http://localhost:5173/app/` and sign in. The first sign-in creates your account.
-4. Add a month of demo visits to that account's first website:
+4. Take the demo store's page pictures, then add three months of demo visits to that account's first website:
 
    ```bash
+   docker compose exec server node scripts/shoot-demo.js
    docker compose exec server node scripts/seed-demo.js
    ```
 
@@ -203,11 +206,15 @@ The repository's own `.env` is never mounted into the containers.
 
 ## Local setup without Docker
 
-Install server dependencies:
+Install dependencies and build the dashboard, from the project root:
 
 ```bash
+npm ci
+npm ci --prefix server
+npm ci --prefix analysis
+pip install -r ml/requirements.txt
+npm run build:web
 cd server
-npm install
 ```
 
 Create the project environment file:
@@ -216,7 +223,8 @@ Create the project environment file:
 cp ../.env.example ../.env
 ```
 
-Set the required values in `.env`.
+Set the required values in `.env`. The server also needs `STRIPE_SECRET_KEY` to start, and a test mode key is fine
+locally.
 
 Start MongoDB, then run:
 
@@ -230,7 +238,7 @@ full path of `python.exe`.
 
 ## Environment variables
 
-See `.env.example` for the full list.
+`.env.example` has the common ones. Email, page pictures and the Python path have their own settings too.
 
 Main variables:
 
@@ -247,7 +255,15 @@ question allowance, and each person can ask up to 100 questions a day.
 
 `RAW_EVENT_RETENTION_DAYS` deletes raw cursor events (keeping session summaries) from sessions older than that many
 days. `SESSION_RETENTION_DAYS` deletes whole sessions after that many days and keeps the daily counts. Both are
-off when empty. The production example sets 90 and 396, which is what the privacy policy describes.
+off when empty, and values under 7 days for raw events or 90 for visits are ignored. The production example sets 90 and 396, which is what the privacy policy describes.
+
+## Analysis and dashboard speed
+
+Analysis looks at up to the last 90 days of a page. Only two run at once and the rest wait their turn. On Pro and up,
+the busiest pages are also analyzed again every Sunday.
+
+Busy screens add up saved daily totals instead of reading every visit. Today is counted when a screen is opened, and
+if that was slow the count is reused for a few minutes.
 
 ## Authentication
 
@@ -269,6 +285,7 @@ Tracked data may include:
 - session timing
 - device category
 - short labels of clicked links and buttons
+- which form was sent (its ID, name and address, not what was typed)
 
 Website owners are responsible for providing any notice or consent required for their visitors.
 
@@ -281,7 +298,8 @@ https://tracetray.com/terms.html
 
 ## Deployment
 
-The deployment script uploads the project, installs server dependencies, updates Nginx, and restarts the PM2 process.
+The deployment script builds the dashboard and tracker, uploads the code and your local `.env`, installs the packages,
+restarts PM2 and updates Nginx. There's also a manual Deploy API workflow on GitHub for code-only releases.
 
 `client/tracker.js` is the readable source and is what local development serves. Deploys and the production
 Docker image minify it with `npm run build:tracker` and ship that copy at the same address, so it's never
@@ -320,4 +338,4 @@ python3 -m py_compile ml/analyze.py
 
 ## Status
 
-TraceTray runs with paid plans (Starter, Pro, Ultra, and Enterprise set by hand), each with a 30-day trial. Plan limits and features live in `server/src/lib/plans.js`. Local development uses the same rules, so give a local account a plan to test with.
+TraceTray runs with a Free plan that new accounts start on, Starter, Pro and Ultra with a 30-day trial, and Enterprise set by hand. Plan limits and features live in `server/src/lib/plans.js`. Local development uses the same rules, so give a local account a plan to test with.
