@@ -12,9 +12,10 @@ const { capture, closeBrowser, fileFor, DEVICES } = require("../src/lib/pageShot
 
 const STORE = path.join(__dirname, "demo-store");
 const ORIGIN = "https://morrowpine.example";
-const PAGES = ["/", "/collections/:collection", "/products/:product"];
+const PAGES = ["/", "/collections/:collection", "/products/:product", "/journal/:post", "/cart", "/checkout", "/checkout/done"];
 
-const fileForPath = url => url === "/" ? "home.html" : url.startsWith("/collections/") ? "collection.html" : url.startsWith("/products/") ? "product.html" : path.basename(url);
+const PICTURED = { "/": "home.html", "/cart": "cart.html", "/checkout": "checkout.html", "/checkout/done": "done.html" };
+const fileForPath = url => PICTURED[url] || (url.startsWith("/collections/") ? "collection.html" : url.startsWith("/products/") ? "product.html" : url.startsWith("/journal/") ? "post.html" : path.basename(url));
 
 (async () => {
     await mongoose.connect(MONGODB_URI);

@@ -100,7 +100,8 @@ tracetray/
 ├── deploy/
 │   └── nginx.conf
 ├── dev/
-│   └── demo/
+│   ├── demo/
+│   └── scale/
 ├── docker/
 ├── ml/
 │   └── analyze.py
@@ -158,6 +159,21 @@ minute or two because the store is rebuilt each time, and dashboard edits reload
 The demo is for local use and isn't part of production builds. It doesn't read `.env` or reach the internet,
 which also means Ask, email, billing and alerts don't work in it. It shares port 5173 with the normal dev stack,
 so stop that first. When you're done, `npm run demo:stop` removes the demo.
+
+## Large local dataset
+
+For testing how the dashboard holds up on a busy site. It has about 10 million visits over six months: a large
+store, a few smaller sites, some nearly empty ones and 2,000 other accounts sharing the database.
+
+```bash
+npm run scale:build
+npm run scale
+docker compose -f dev/scale/compose.yml exec server node ../dev/scale/measure.cjs
+```
+
+The build takes a while and needs a few tens of gigabytes of Docker disk. Set `SCALE=0.01` before it for a quick
+small one. The dashboard is at `http://localhost:5174/app/`, and the measure script times page loads, analyses,
+background queries and the collector. `npm run scale:stop` keeps the data; `npm run scale:remove` deletes it.
 
 ## Local setup with Docker
 

@@ -9,6 +9,10 @@
   "scripts": {
     "demo": "COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/demo/compose.yml up -d --build --wait && echo 'Open http://localhost:5173/app/'",
     "demo:stop": "COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/demo/compose.yml down",
+    "scale:build": "COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/scale/compose.yml build && COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/scale/compose.yml run --rm server node ../dev/scale/generate.cjs",
+    "scale": "COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/scale/compose.yml up -d --wait && echo 'Open http://localhost:5174/app/'",
+    "scale:stop": "COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/scale/compose.yml down",
+    "scale:remove": "COMPOSE_DISABLE_ENV_FILE=1 docker compose -f dev/scale/compose.yml down -v",
     "build:tracker": "node scripts/build-tracker.js",
     "dev:web": "npm run dev -w web",
     "build:web": "npm run build -w web",
