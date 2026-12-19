@@ -39,6 +39,20 @@ function parseRule(pattern) {
     return { pattern: "/" + segments.join("/"), segments, params: segments.filter(s => s.startsWith(":")).length };
 }
 
+const shapeOf = rule => rule.segments.map(s => (s.startsWith(":") ? ":" : s.toLowerCase())).join("/");
+
+// A rule rewritten with other placeholder names still groups the same pages, so it counts as renamed.
+function ruleChanges(before = [], after = []) {
+    const next = after.map(parseRule).filter(Boolean);
+    const renamed = new Map(), removed = [];
+    for (const old of before.map(parseRule).filter(Boolean)) {
+        const same = next.find(rule => shapeOf(rule) === shapeOf(old));
+        if (!same) removed.push(old.pattern);
+        else if (same.pattern !== old.pattern) renamed.set(old.pattern, same.pattern);
+    }
+    return { renamed, removed };
+}
+
 function matchRule(segments, rule) {
     if (segments.length !== rule.segments.length) return false;
     return rule.segments.every((part, i) => part.startsWith(":") || part.toLowerCase() === segments[i].toLowerCase());
@@ -104,4 +118,4 @@ function suggestRules(paths, existingRules = [], minPages = SUGGEST_MIN_PAGES) {
     return [...suggestions].map(([pattern, pages]) => ({ pattern, pages })).sort((a, b) => b.pages - a.pages);
 }
 
-module.exports = { groupPage, groupPath, splitPage, isGroup, isIdSegment, parseRule, suggestRules, MAX_RULES };
+module.exports = { groupPage, groupPath, splitPage, isGroup, isIdSegment, parseRule, ruleChanges, suggestRules, MAX_RULES };

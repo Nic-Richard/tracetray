@@ -582,6 +582,8 @@ export interface PageGroups {
   rules: string[];
   suggestions: { pattern: string; pages: number }[];
   regrouping: boolean;
+  /** The last regroup didn't finish. */
+  failed?: boolean;
 }
 
 export type MemberSort = "sessions" | "clicks" | "recent";

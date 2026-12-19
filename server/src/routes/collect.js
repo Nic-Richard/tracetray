@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const { Account, Session } = require("../db/models");
-const { ensureAccountSites } = require("../lib/siteAccount");
+const { accountFor, forgetSite } = require("../lib/siteCache");
 const { normalizeTrackingDomain, visitTime, inVisitRange, cleanSummary, cleanReferrer, isBot } = require("../lib/tracking");
 const logger = require("../lib/logger");
 const { groupPage } = require("../lib/pageGroups");
@@ -40,21 +40,6 @@ function overRateLimit(ip, bytes) {
     entry.count += 1;
     entry.bytes += bytes;
     return entry.count > RATE_LIMIT || entry.bytes > RATE_BYTES;
-}
-
-// Every tracker batch needs its site's account; a short cache saves a lookup per request, including for
-// unknown keys. Plan, goal and group changes reach tracking within ACCOUNT_CACHE_MS.
-const ACCOUNT_CACHE_MS = 30 * 1000;
-const accountCache = new Map();
-
-async function accountFor(siteKey) {
-    const hit = accountCache.get(siteKey);
-    if (hit && Date.now() - hit.at < ACCOUNT_CACHE_MS) return hit.account;
-    const account = await Account.findOne({ deletion_requested_at: null, $or: [{ site_key: siteKey }, { "sites.key": siteKey }] });
-    if (account) await ensureAccountSites(account);
-    if (accountCache.size > 10000) accountCache.clear();
-    accountCache.set(siteKey, { at: Date.now(), account });
-    return account;
 }
 
 router.post("/collect", async (req, res) => {
@@ -109,7 +94,7 @@ router.post("/collect", async (req, res) => {
                 }
             );
 
-            accountCache.delete(siteKey);
+            forgetSite(siteKey);
             account = await accountFor(siteKey);
             site = account?.sites.find(item => item.key === siteKey);
         }

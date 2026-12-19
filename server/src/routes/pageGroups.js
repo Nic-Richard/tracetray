@@ -4,15 +4,17 @@ const { getAuth } = require("@clerk/express");
 const { requireAuth } = require("../middleware/auth");
 const { Account } = require("../db/models");
 const { resolveSiteKey } = require("../lib/siteAccount");
-const { parseRule, suggestRules, isGroup, MAX_RULES } = require("../lib/pageGroups");
-const { pageMembers, knownPaths, regroupSite } = require("../lib/pageDays");
+const { parseRule, ruleChanges, suggestRules, isGroup, MAX_RULES } = require("../lib/pageGroups");
+const { pageMembers, knownPaths } = require("../lib/pageDays");
+const { isRegrouping, startRegroup } = require("../lib/regroup");
+const { usedBy, renameGroups, carryMainGoals } = require("../lib/pageReferences");
+const { forgetSite } = require("../lib/siteCache");
 const { hasFeature } = require("../lib/limits");
 const { viewFor, daysShown } = require("../lib/planView");
 const logger = require("../lib/logger");
 
 const PREVIEW_ROWS = 10;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const regrouping = new Set();
 
 async function loadSite(req, res) {
     const account = await Account.findOne({ clerk_user_id: getAuth(req).userId });
@@ -31,7 +33,8 @@ router.get("/api/page-groups", requireAuth(), async (req, res) => {
         res.json({
             rules,
             suggestions: suggestRules(await knownPaths(found.siteKey), rules).slice(0, 20),
-            regrouping: regrouping.has(found.siteKey)
+            regrouping: isRegrouping(found.siteKey),
+            failed: !!found.site.regrouping_at && !isRegrouping(found.siteKey)
         });
     } catch (err) {
         logger.error("page groups error:", err);
@@ -44,7 +47,7 @@ router.put("/api/page-groups", requireAuth(), async (req, res) => {
         const found = await loadSite(req, res);
         if (!found) return;
         const { account, site, siteKey } = found;
-        if (regrouping.has(siteKey)) return res.status(409).json({ error: "pages are still being regrouped, try again in a minute" });
+        if (isRegrouping(siteKey)) return res.status(409).json({ error: "pages are still being regrouped, try again in a minute" });
 
         const input = Array.isArray(req.body?.rules) ? req.body.rules : [];
         if (input.length > MAX_RULES) return res.status(400).json({ error: `keep it to ${MAX_RULES} patterns` });
@@ -55,14 +58,19 @@ router.put("/api/page-groups", requireAuth(), async (req, res) => {
             if (!rules.includes(rule.pattern)) rules.push(rule.pattern);
         }
 
+        const before = [...(site.page_groups || [])];
+        const { renamed, removed } = ruleChanges(before, rules);
+        const user = usedBy(site, removed);
+        if (user) return res.status(409).json({ error: `${user} counts on a pattern you're removing. Remove that first, or keep the pattern.` });
+        await renameGroups(site, renamed);
+        carryMainGoals(site, rules.filter(rule => !before.includes(rule)));
+
         site.page_groups = rules;
         site.regrouping_at = new Date();
         await account.save();
 
-        regrouping.add(siteKey);
-        regroupSite(siteKey, rules)
-            .catch(err => logger.error("regroup error:", err))
-            .finally(() => regrouping.delete(siteKey));
+        forgetSite(siteKey);
+        startRegroup(siteKey, rules);
 
         res.json({ rules, regrouping: true });
     } catch (err) {

@@ -103,6 +103,8 @@ const pageDaySchema = new mongoose.Schema({
     desktop:  { type: Number, default: 0 },
     mobile:   { type: Number, default: 0 },
     clicks:   { type: Number, default: 0 },
+    // Rows being folded into this one during a regroup.
+    folded:   { type: [mongoose.Schema.Types.ObjectId], default: undefined },
     // Visits that reached each goal, by goal ID.
     goals:    { type: mongoose.Schema.Types.Mixed }
 }, { versionKey: false });

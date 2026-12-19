@@ -97,6 +97,7 @@ startServer();
 startSessionCleanupJob();
 startEventRetentionJob();
 require("./src/lib/goalHits").resumeBackfills().catch(err => logger.error("goal backfill resume error:", err));
+require("./src/lib/regroup").resumeRegroups().catch(err => logger.error("regroup resume error:", err));
 startDataHoldJob();
 startWeeklySummaryJob();
 startAutoAnalysisJob();

@@ -278,7 +278,7 @@ function PageGroupRules() {
         const next = await api.pageGroups(siteKey);
         if (!next.regrouping) {
           setState(next);
-          setMessage({ text: "Pages are regrouped." });
+          setMessage(next.failed ? { text: "Regrouping didn't finish. Save again to retry.", error: true } : { text: "Pages are regrouped." });
           reloadPages();
         }
       } catch { setMessage({ text: "Couldn't check on the regrouping. Trying again every few seconds.", error: true }); }
@@ -302,7 +302,7 @@ function PageGroupRules() {
     setSaving(true); setMessage(null);
     try {
       await api.savePageGroups(siteKey, rules);
-      setState(current => current && { ...current, rules, regrouping: true, suggestions: current.suggestions.filter(s => !rules.includes(s.pattern)) });
+      setState(current => current && { ...current, rules, regrouping: true, failed: false, suggestions: current.suggestions.filter(s => !rules.includes(s.pattern)) });
       setMessage({ text: "Saved. Regrouping stored visits…" });
     } catch (err) {
       setMessage({ text: err instanceof Error ? err.message : "the patterns weren't saved", error: true });
@@ -353,8 +353,8 @@ function PageGroupRules() {
       </div>
       {state && (
         <div className="panel-foot setup-save">
-          <span>{state.regrouping ? "Regrouping stored visits. This can take a minute on busy sites." : dirty ? "Saving moves existing visits into the new groups." : "Patterns are saved."}</span>
-          <button type="button" className="btn primary" onClick={save} disabled={!dirty || saving || state.regrouping}>{saving ? "Saving…" : "Save patterns"}</button>
+          <span>{state.regrouping ? "Regrouping stored visits. This can take a minute on busy sites." : state.failed ? "The last regroup didn't finish. Save again to retry." : dirty ? "Saving moves existing visits into the new groups." : "Patterns are saved."}</span>
+          <button type="button" className="btn primary" onClick={save} disabled={(!dirty && !state.failed) || saving || state.regrouping}>{saving ? "Saving…" : "Save patterns"}</button>
         </div>
       )}
     </section>

@@ -94,37 +94,42 @@ async function knownPaths(siteKey, limit = 50000) {
     return rows.map(r => r._id);
 }
 
-// Re-files daily counts from before `before` (all of them when it's null) under the site's current rules,
-// one day at a time so memory stays flat.
-async function regroupDays(siteKey, rules, before) {
-    const filter = { site_key: siteKey, ...(before ? { day: { $lt: before } } : {}) };
-    let day = null, merged = new Map(), ids = [];
-    const flush = async () => {
-        if (!ids.length) return;
-        await PageDay.deleteMany({ _id: { $in: ids } });
-        await PageDay.insertMany([...merged.values()], { ordered: false });
-        merged = new Map(); ids = [];
-    };
-    for await (const row of PageDay.find(filter).sort({ day: 1 }).lean().cursor()) {
-        if (row.day !== day) { await flush(); day = row.day; }
-        let page = row.page, path = row.path;
-        try { ({ page, path } = groupPage(new URL(row.page).origin + row.path, rules)); } catch { /* keep the row as it was */ }
-        const key = `${page}|${path}`;
-        const sum = merged.get(key) || { site_key: siteKey, page, path, day: row.day, sessions: 0, desktop: 0, mobile: 0, clicks: 0, goals: {} };
-        for (const field of ["sessions", "desktop", "mobile", "clicks"]) sum[field] += row[field] || 0;
-        for (const [goal, n] of Object.entries(row.goals || {})) sum.goals[goal] = (sum.goals[goal] || 0) + n;
-        merged.set(key, sum);
-        ids.push(row._id);
-    }
-    await flush();
+const COUNTS = ["sessions", "desktop", "mobile", "clicks"];
+
+function regrouped(page, path, rules) {
+    try { return groupPage(new URL(page).origin + path, rules).page; } catch { return page; }
 }
 
-// Re-files every stored session under the site's current rules, then rebuilds its daily counts.
-async function regroupSite(siteKey, rules) {
-    const started = Date.now();
+// Adds one row's counts to the row already under its new name, then removes it. The target remembers which rows
+// it has taken in, so running this again after an interruption adds nothing twice.
+async function foldRow(row, page) {
+    const target = { site_key: row.site_key, page, path: row.path, day: row.day };
+    const inc = {};
+    for (const field of COUNTS) inc[field] = row[field] || 0;
+    for (const [goal, n] of Object.entries(row.goals || {})) inc[`goals.${goal}`] = n;
+    await PageDay.updateOne({ ...target, folded: { $ne: row._id } }, { $inc: inc, $addToSet: { folded: row._id } });
+    await PageDay.deleteOne({ _id: row._id });
+    await PageDay.updateOne(target, { $pull: { folded: row._id } });
+}
+
+// Renames daily rows to their group under `rules`. A row's path never changes, so nothing is rebuilt or lost.
+async function regroupDays(siteKey, rules) {
+    for await (const row of PageDay.find({ site_key: siteKey }).lean().cursor()) {
+        const page = regrouped(row.page, row.path, rules);
+        if (page === row.page) continue;
+        try {
+            await PageDay.updateOne({ _id: row._id }, { $set: { page } });
+        } catch (err) {
+            if (err?.code !== 11000) throw err;
+            await foldRow(row, page);
+        }
+    }
+}
+
+async function regroupSessions(siteKey, rules, filter = {}) {
     let changed = 0;
     let ops = [];
-    const cursor = Session.find({ site_key: siteKey }, { page: 1, page_path: 1 }).lean().cursor();
+    const cursor = Session.find({ site_key: siteKey, ...filter }, { page: 1, page_path: 1 }).lean().cursor();
     for await (const s of cursor) {
         if (!s.page) continue;
         let grouped;
@@ -134,15 +139,32 @@ async function regroupSite(siteKey, rules) {
         if (ops.length >= BATCH) { changed += (await Session.bulkWrite(ops, { ordered: false })).modifiedCount; ops = []; }
     }
     if (ops.length) changed += (await Session.bulkWrite(ops, { ordered: false })).modifiedCount;
+    return changed;
+}
 
+// Re-files a site's stored visits and daily counts under its current rules.
+async function regroupSite(siteKey, rules) {
+    const started = Date.now();
+    let changed = await regroupSessions(siteKey, rules);
+    // Visits collected while the first pass ran may have been filed under the old rules behind it.
+    changed += await regroupSessions(siteKey, rules, { updated_at: { $gte: started - 60 * 1000 } });
+    await regroupDays(siteKey, rules);
+    logger.info(`regrouped ${siteKey}: ${changed} sessions moved in ${Math.round((Date.now() - started) / 1000)}s`);
+    return changed;
+}
+
+// Regroups a site and then recounts its daily rows from the stored visits, for data loaded without them.
+async function rebuildSite(siteKey, rules) {
+    const changed = await regroupSite(siteKey, rules);
     // Visits are deleted after SESSION_RETENTION_DAYS, partway through a day, so daily counts up to and
-    // including the oldest stored visit's day are regrouped from the counts themselves; the rest are rebuilt.
+    // including the oldest stored visit's day are kept as they are.
     const oldest = await Session.findOne({ site_key: siteKey, start_time: { $ne: null } }, { start_time: 1 }).sort({ start_time: 1 }).lean();
-    const firstDay = oldest ? dayOf(Number(oldest.start_time) + DAY_MS) : null;
-    await regroupDays(siteKey, rules, firstDay);
-    if (firstDay) await PageDay.deleteMany({ site_key: siteKey, day: { $gte: firstDay } });
+    if (!oldest) return changed;
+    const firstDay = dayOf(Number(oldest.start_time) + DAY_MS);
+    const stamp = Date.now();
+    await Session.updateMany({ site_key: siteKey }, { $unset: { uncounted: 1, uncounted_clicks: 1 } });
     await Session.aggregate([
-        { $match: { site_key: siteKey, page: { $ne: null }, page_path: { $ne: null }, start_time: { $gte: firstDay ? Date.parse(`${firstDay}T00:00:00Z`) : 0 } } },
+        { $match: { site_key: siteKey, page: { $ne: null }, page_path: { $ne: null }, start_time: { $gte: Date.parse(`${firstDay}T00:00:00Z`) } } },
         { $group: {
             _id: {
                 page: "$page",
@@ -160,18 +182,18 @@ async function regroupSite(siteKey, rules) {
             ] } }
         } },
         { $match: { "_id.day": { $ne: null } } },
-        { $project: { _id: 0, site_key: siteKey, page: "$_id.page", path: "$_id.path", day: "$_id.day", sessions: 1, desktop: 1, mobile: 1, clicks: 1 } },
+        { $project: { _id: 0, site_key: siteKey, page: "$_id.page", path: "$_id.path", day: "$_id.day", sessions: 1, desktop: 1, mobile: 1, clicks: 1, rebuilt: { $literal: stamp } } },
         { $merge: { into: "page_days", on: ["site_key", "page", "path", "day"], whenMatched: "replace", whenNotMatched: "insert" } }
     ]).allowDiskUse(true);
+    // Rows with no visits behind them go only once everything else has been replaced.
+    await PageDay.deleteMany({ site_key: siteKey, day: { $gte: firstDay }, rebuilt: { $ne: stamp } });
 
     // The rebuilt rows lost their goal counts; the visits still carry their goal hits.
     const { recountGoal } = require("./goalHits");
     const account = await Account.findOne({ "sites.key": siteKey }, { sites: 1 }).lean();
     const site = account?.sites?.find(item => item.key === siteKey);
-    if (firstDay) for (const goal of site?.goals || []) await recountGoal(siteKey, goal.id, firstDay);
-
-    logger.info(`regrouped ${siteKey}: ${changed} sessions moved in ${Math.round((Date.now() - started) / 1000)}s`);
+    for (const goal of site?.goals || []) await recountGoal(siteKey, goal.id, firstDay);
     return changed;
 }
 
-module.exports = { countSession, countPending, pageMembers, groupSizes, knownPaths, regroupSite, regroupDays, dayOf };
+module.exports = { countSession, countPending, pageMembers, groupSizes, knownPaths, regroupSite, rebuildSite, regroupDays, dayOf };

@@ -4,7 +4,7 @@ require("dotenv").config({ path: require("path").join(__dirname, "..", "..", ".e
 const mongoose = require("mongoose");
 const { MONGODB_URI } = require("../src/config");
 const { Account } = require("../src/db/models");
-const { regroupSite } = require("../src/lib/pageDays");
+const { rebuildSite } = require("../src/lib/pageDays");
 
 (async () => {
     await mongoose.connect(MONGODB_URI);
@@ -12,7 +12,7 @@ const { regroupSite } = require("../src/lib/pageDays");
     for (const account of accounts) {
         const sites = account.sites?.length ? account.sites : [{ key: account.site_key }];
         for (const site of sites) {
-            const moved = await regroupSite(site.key, site.page_groups || []);
+            const moved = await rebuildSite(site.key, site.page_groups || []);
             console.log(`${site.key}: ${moved} sessions updated`);
         }
     }

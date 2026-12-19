@@ -7,7 +7,7 @@ require("dotenv").config({ path: require("path").join(__dirname, "..", "..", ".e
 const mongoose = require("mongoose");
 const { MONGODB_URI } = require("../src/config");
 const { Account, Session, PageShot } = require("../src/db/models");
-const { regroupSite } = require("../src/lib/pageDays");
+const { rebuildSite } = require("../src/lib/pageDays");
 const { backfillGoal } = require("../src/lib/goalHits");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -335,7 +335,7 @@ function isLocal(uri) {
         site.main_goals = [...(site.main_goals || []).filter(m => m.page !== postGroup), { page: postGroup, goal: "demo-read" }];
     }
     await account.save();
-    await regroupSite(site.key, site.page_groups || []);
+    await rebuildSite(site.key, site.page_groups || []);
     for (const goal of site.goals || []) await backfillGoal(site.key, goal);
     console.log(`Added ${docs.length} demo visits from ${VISITORS} shoppers to ${site.name} (${site.key}).`);
     await mongoose.disconnect();
